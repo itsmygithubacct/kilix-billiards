@@ -1,0 +1,139 @@
+#include <stdio.h>
+#include <stdlib.h>
+
+#ifdef KB_HAVE_GPU
+
+#include "kb_ball_texture.h"
+#include "kr3d_gl.h"
+
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <math.h>
+#include <stdint.h>
+
+#define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);goto done;}}while(0)
+#define SLICES 12u
+#define STACKS 8u
+#define VERTICES ((SLICES+1u)*(STACKS+1u))
+#define INDICES (SLICES*STACKS*6u)
+
+static bool make_sphere(kr3d_gl_device*d,kr3d_mesh_handle*out)
+{
+    kr3d_vertex vertices[VERTICES];uint32_t indices[INDICES];unsigned at=0;
+    for(unsigned stack=0;stack<=STACKS;++stack){float v=(float)stack/(float)STACKS;
+      float phi=v*3.14159265358979323846f;
+      for(unsigned slice=0;slice<=SLICES;++slice){float u=(float)slice/(float)SLICES;
+        float theta=u*6.28318530717958647692f,x=sinf(phi)*cosf(theta),
+              y=sinf(phi)*sinf(theta),z=cosf(phi);
+        vertices[stack*(SLICES+1u)+slice]=(kr3d_vertex){{x,y,z},{x,y,z},{u,v},UINT32_MAX};}}
+    for(unsigned stack=0;stack<STACKS;++stack)for(unsigned slice=0;slice<SLICES;++slice){
+      uint32_t a=stack*(SLICES+1u)+slice,b=a+SLICES+1u;
+      indices[at++]=a;indices[at++]=b;indices[at++]=a+1u;
+      indices[at++]=a+1u;indices[at++]=b;indices[at++]=b+1u;}
+    kr3d_mesh_desc desc={sizeof desc,vertices,VERTICES,indices,INDICES};kr3d_error error;
+    return kr3d_gl_mesh_create(d,&desc,out,&error);
+}
+
+static bool make_table(kr3d_gl_device*d,kr3d_mesh_handle*out)
+{
+    static const kr3d_vertex vertices[]={
+      {{-.92f,-.82f,.45f},{0,0,-1},{0,0},UINT32_MAX},
+      {{ .92f,-.82f,.45f},{0,0,-1},{1,0},UINT32_MAX},
+      {{ .92f, .82f,.45f},{0,0,-1},{1,1},UINT32_MAX},
+      {{-.92f, .82f,.45f},{0,0,-1},{0,1},UINT32_MAX}};
+    static const uint32_t indices[]={0,1,2,0,2,3};
+    kr3d_mesh_desc desc={sizeof desc,vertices,4,indices,6};kr3d_error error;
+    return kr3d_gl_mesh_create(d,&desc,out,&error);
+}
+
+static bool render_size(kr3d_gl_device*d,kr3d_mesh_handle table,
+                        kr3d_mesh_handle sphere,kr3d_material_handle cloth,
+                        kr3d_material_handle ball,uint32_t width,uint32_t height)
+{
+    kr3d_error error;kr3d_frame_desc frame={sizeof frame,width,height,NULL,NULL,
+      UINT32_C(0xff0f0b09),kr3d_mat4_identity(),kr3d_mat4_identity(),
+      {-.4f,-.6f,-1},.45f,.75f};
+    kr3d_draw_desc draw={sizeof draw,table,cloth,kr3d_mat4_identity()};
+    kr3d_frame_result result={.struct_size=sizeof result};
+    if(!kr3d_gl_frame_begin(d,&frame,&error)||!kr3d_gl_draw(d,&draw,&error))return false;
+    draw=(kr3d_draw_desc){sizeof draw,sphere,ball,
+      kr3d_mat4_mul(kr3d_mat4_translate((kr3d_vec3){0,0,0}),
+                    kr3d_mat4_scale((kr3d_vec3){.38f,.38f,.38f}))};
+    if(!kr3d_gl_draw(d,&draw,&error)||!kr3d_gl_frame_end(d,&result,&error))return false;
+    if(!result.color||!result.depth||result.width!=width||result.height!=height||
+       result.submitted_triangles<100u)return false;
+    size_t center=(size_t)(height/2u)*width+width/2u,corner=0;
+    return result.color[center]!=result.color[corner]&&result.depth[center]<.8f&&
+           result.depth[corner]>.99f;
+}
+
+int main(void)
+{
+    EGLDisplay display=EGL_NO_DISPLAY;EGLContext context=EGL_NO_CONTEXT;
+    EGLSurface surface=EGL_NO_SURFACE;kr3d_gl_device*device=NULL;int status=EXIT_FAILURE;
+    kr3d_mesh_handle table=0,sphere=0;kr3d_texture_handle texture=0;
+    kr3d_material_handle cloth=0,ball=0;kr3d_error error={0};
+    PFNEGLGETPLATFORMDISPLAYEXTPROC platform=(PFNEGLGETPLATFORMDISPLAYEXTPROC)
+        eglGetProcAddress("eglGetPlatformDisplayEXT");
+    if(platform)display=platform(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,NULL);
+    if(display==EGL_NO_DISPLAY)display=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    EGLint major=0,minor=0;CHECK(display!=EGL_NO_DISPLAY&&eglInitialize(display,&major,&minor));
+    CHECK(eglBindAPI(EGL_OPENGL_API));
+    const EGLint config_attributes[]={EGL_SURFACE_TYPE,EGL_PBUFFER_BIT,
+      EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,
+      EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};
+    EGLConfig config;EGLint count=0;CHECK(eglChooseConfig(display,config_attributes,&config,1,&count)&&count==1);
+    const EGLint surface_attributes[]={EGL_WIDTH,257,EGL_HEIGHT,193,EGL_NONE};
+    surface=eglCreatePbufferSurface(display,config,surface_attributes);CHECK(surface!=EGL_NO_SURFACE);
+    const EGLint context_attributes[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
+      EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
+    context=eglCreateContext(display,config,EGL_NO_CONTEXT,context_attributes);CHECK(context!=EGL_NO_CONTEXT);
+    CHECK(eglMakeCurrent(display,surface,surface,context));
+
+    kr3d_device_desc device_desc={sizeof device_desc,4,2,4,257,193};
+    kr3d_gl_options options={sizeof options,true,true};
+    CHECK(kr3d_gl_device_create(&device_desc,&options,&device,&error));
+    CHECK(make_table(device,&table)&&make_sphere(device,&sphere));
+    uint32_t pixels[64u*32u];CHECK(kb_ball_texture_generate(9,pixels,64,32));
+    kr3d_texture_desc texture_desc={sizeof texture_desc,64,32,pixels,
+      KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP};
+    CHECK(kr3d_gl_texture_create(device,&texture_desc,&texture,&error));
+    kr3d_material_desc material={sizeof material,0,UINT32_C(0xff275e14),0,KR3D_ALPHA_OPAQUE,.5f};
+    CHECK(kr3d_gl_material_create(device,&material,&cloth,&error));
+    material.texture=texture;material.rgba=UINT32_MAX;
+    CHECK(kr3d_gl_material_create(device,&material,&ball,&error));
+    CHECK(render_size(device,table,sphere,cloth,ball,64,64));
+    CHECK(render_size(device,table,sphere,cloth,ball,127,73));
+    CHECK(render_size(device,table,sphere,cloth,ball,257,193));
+
+    {kr3d_frame_desc invalid={.struct_size=sizeof invalid,.width=258,.height=193,
+       .view=kr3d_mat4_identity(),.projection=kr3d_mat4_identity()};
+     CHECK(!kr3d_gl_frame_begin(device,&invalid,&error));}
+    {kr3d_frame_desc valid={sizeof valid,64,64,NULL,NULL,0,
+       kr3d_mat4_identity(),kr3d_mat4_identity(),{0,0,-1},.2f,.8f};
+     kr3d_frame_result result={.struct_size=sizeof result};
+     CHECK(kr3d_gl_frame_begin(device,&valid,&error));
+     CHECK(!kr3d_gl_frame_begin(device,&valid,&error));
+     CHECK(kr3d_gl_frame_end(device,&result,&error));
+     CHECK(!kr3d_gl_frame_end(device,&result,&error));}
+    eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+    {kr3d_gl_device*missing=(kr3d_gl_device*)(uintptr_t)1;
+     CHECK(!kr3d_gl_device_create(&device_desc,&options,&missing,&error));
+     CHECK(missing==NULL);}
+    CHECK(eglMakeCurrent(display,surface,surface,context));
+    status=EXIT_SUCCESS;
+done:
+    kr3d_gl_device_destroy(device);
+    if(display!=EGL_NO_DISPLAY){
+      eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+      if(context!=EGL_NO_CONTEXT)eglDestroyContext(display,context);
+      if(surface!=EGL_NO_SURFACE)eglDestroySurface(display,surface);
+      eglTerminate(display);
+    }
+    if(status==EXIT_SUCCESS)puts("native GL representative scene tests passed");
+    return status;
+}
+
+#else
+int main(void){puts("native GL scene test skipped: GPU backend not built");return EXIT_SUCCESS;}
+#endif
