@@ -11,7 +11,7 @@ typedef enum kb_gpu_key {
     KB_GPU_KEY_A, KB_GPU_KEY_D, KB_GPU_KEY_G, KB_GPU_KEY_H, KB_GPU_KEY_I, KB_GPU_KEY_J,
     KB_GPU_KEY_K, KB_GPU_KEY_L, KB_GPU_KEY_O, KB_GPU_KEY_Q, KB_GPU_KEY_R,
     KB_GPU_KEY_P, KB_GPU_KEY_LEFT_BRACKET, KB_GPU_KEY_RIGHT_BRACKET,
-    KB_GPU_KEY_TAB
+    KB_GPU_KEY_TAB, KB_GPU_KEY_C, KB_GPU_KEY_V, KB_GPU_KEY_W, KB_GPU_KEY_S
 } kb_gpu_key;
 typedef struct kb_gpu_event {
     kb_gpu_key key;

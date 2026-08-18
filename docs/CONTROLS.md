@@ -9,6 +9,8 @@ Kilix Billiards is fully playable from the keyboard.
 | `I` / `J` / `K` / `L` | Apply follow, left, draw, or right spin |
 | `[` / `]` | Select the called pocket (highlighted in gold) |
 | `Tab` or `O` | Toggle the overhead camera |
+| `C` / `V` | Orbit the camera left / right |
+| `W` / `S` | Raise / lower the camera |
 | Space or Enter | Confirm / take the shot |
 | Escape or `P` | Pause or resume |
 | `G` | Toggle the approximate aim guide |

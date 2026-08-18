@@ -34,6 +34,7 @@ int main(void) {
     kb_renderer *renderer;
     kb_render_state state={0};
     uint64_t normal_hash,called_hash,placing_hash,paused_hash,overhead_hash;
+    uint64_t low_power_hash,solid_hash,stripe_hash;
 
     assert(storage&&depth_storage);
     pixels=storage+1;depth=depth_storage+1;
@@ -50,6 +51,7 @@ int main(void) {
     assert(kb_renderer_create((unsigned)INT_MAX+1u,HEIGHT)==NULL);
 
     state.match=&match;state.aim_turns=.25;state.power=.62;
+    state.show_aim_guide=true;
     state.spin_x=-.4;state.spin_y=.3;state.show_controls=true;
     state.status="LOCAL 8-BALL";
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&normal_hash);
@@ -70,6 +72,20 @@ int main(void) {
     state.paused=false;state.camera=KB_RENDER_CAMERA_OVERHEAD;
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&overhead_hash);
     assert(overhead_hash!=normal_hash);
+
+    state.camera=KB_RENDER_CAMERA_AIM;state.power=.05;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&low_power_hash);
+    assert(low_power_hash!=normal_hash); /* Cue visibly draws back with power. */
+
+    {kb_physics_world solids=world,stripes=world;unsigned i;
+     for(i=1;i<KB_MAX_BALLS;++i){solids.balls[i].active=false;stripes.balls[i].active=false;}
+     solids.balls[1]=world.balls[1];
+     stripes.balls[9]=world.balls[1];stripes.balls[9].id=9;
+     state.show_controls=false;state.status=NULL;
+     draw_state(renderer,&solids,&state,pixels,depth,WIDTH,HEIGHT,&solid_hash);
+     draw_state(renderer,&stripes,&state,pixels,depth,WIDTH,HEIGHT,&stripe_hash);
+     assert(solid_hash!=stripe_hash); /* Stripe geometry/material is distinct. */
+    }
 
     assert(storage[0]==color_guard&&storage[count+1u]==color_guard);
     {uint32_t bits=0;memcpy(&bits,&depth_storage[0],sizeof(bits));assert(bits==depth_guard);

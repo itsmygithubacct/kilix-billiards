@@ -3,6 +3,7 @@
 
 #include "kb_physics.h"
 #include "kb_match.h"
+#include "kb_camera.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -12,6 +13,7 @@ typedef struct kb_render_state {
     const kb_match *match;
     double aim_turns, power, spin_x, spin_y;
     kb_render_camera_mode camera;
+    const kb_camera *camera_view;
     bool charging, show_controls, show_aim_guide;
     uint8_t called_pocket;
     bool placing_cue, paused;

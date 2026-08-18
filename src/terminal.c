@@ -1,6 +1,7 @@
 #include "kb_game.h"
 
 #include "kb_audio.h"
+#include "kb_camera.h"
 #include "kb_persist.h"
 #include "kb_paths.h"
 #include "kb_render.h"
@@ -36,6 +37,7 @@ typedef struct kb_live_game {
     bool shot_active;
     bool practice;
     bool overhead;
+    kb_camera camera;
     bool show_controls;
     bool placing_cue;
     uint8_t called_pocket;
@@ -93,6 +95,10 @@ static bool live_start(kilix_game_host *host,void *user) {
     game->color=calloc(count,sizeof(*game->color));
     game->depth=malloc(count*sizeof(*game->depth));
     game->aim=0.25; game->power=0.25;
+    kb_camera_init(&game->camera);
+    game->camera.target[0]=0.0;game->camera.target[1]=0.0;game->camera.target[2]=0.0;
+    game->camera.distance=3.18;game->camera.yaw=2.225;game->camera.pitch=0.546;
+    kb_camera_update(&game->camera,0.0);
     game->renderer=kb_renderer_create(game->width,game->height);kb_settings_default(&game->settings);
     game->settings_store_ready=kb_settings_store_open(&game->settings_store,NULL)==KILIXSTATE_OK;
     if(game->settings_store_ready){result=kilixstate_load(&game->settings_store,bytes,sizeof(bytes),&loaded);
@@ -161,6 +167,10 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     }
     if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim-=0.0025;
     else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=0.0025;
+    else if(key->key=='c'||key->key=='C')kb_camera_orbit(&game->camera,-0.10,0.0);
+    else if(key->key=='v'||key->key=='V')kb_camera_orbit(&game->camera,0.10,0.0);
+    else if(key->key=='w'||key->key=='W')kb_camera_orbit(&game->camera,0.0,0.07);
+    else if(key->key=='s'||key->key=='S')kb_camera_orbit(&game->camera,0.0,-0.07);
     else if(key->key==KITTYKB_KEY_UP)game->power=fmin(1.0,game->power+0.03);
     else if(key->key==KITTYKB_KEY_DOWN)game->power=fmax(0.05,game->power-0.03);
     else if(key->key=='j'||key->key=='J')game->spin_x=fmax(-0.9,game->spin_x-0.1);
@@ -169,7 +179,9 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     else if(key->key=='k'||key->key=='K')game->spin_y=fmax(-0.9,game->spin_y-0.1);
     else if(key->key==' ')game->charging=true;
     else if(key->key==KITTYKB_KEY_ENTER)fire(game);
-    else if(key->key==KITTYKB_KEY_TAB)game->overhead=!game->overhead;
+    else if(key->key==KITTYKB_KEY_TAB||key->key=='o'||key->key=='O'){
+        game->overhead=!game->overhead;kb_camera_set_mode(&game->camera,
+            game->overhead?KB_CAMERA_OVERHEAD:KB_CAMERA_AIM);}
     else if(key->key=='[')game->called_pocket=(uint8_t)((game->called_pocket+5u)%6u);
     else if(key->key==']')game->called_pocket=(uint8_t)((game->called_pocket+1u)%6u);
     else if(key->key=='h'||key->key=='H')game->show_controls=!game->show_controls;
@@ -215,6 +227,7 @@ static bool live_render(kilix_game_host *host,void *user,double alpha) {
     state=(kb_render_state){.match=&game->match,.aim_turns=game->aim,
         .power=game->power,.spin_x=game->spin_x,.spin_y=game->spin_y,
         .camera=game->overhead?KB_RENDER_CAMERA_OVERHEAD:KB_RENDER_CAMERA_AIM,
+        .camera_view=&game->camera,
         .charging=game->charging,.show_controls=game->show_controls,
         .show_aim_guide=game->settings.show_aim_guide,
         .called_pocket=game->called_pocket,.placing_cue=game->placing_cue,

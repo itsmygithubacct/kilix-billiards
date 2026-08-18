@@ -21,6 +21,11 @@ int main(void) {
     old_x = camera.position[0];
     kb_camera_orbit(&camera, 0.2, 0.0);
     assert(isfinite(camera.position[0]) && camera.position[0] != old_x);
+    {
+        double old_z = camera.position[2];
+        kb_camera_orbit(&camera, 0.0, 0.2);
+        assert(camera.position[2] > old_z);
+    }
     kb_camera_set_mode(&camera, KB_CAMERA_OVERHEAD);
     assert(camera.position[2] > 3.0);
     return 0;

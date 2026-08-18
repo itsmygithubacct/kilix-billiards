@@ -20,6 +20,7 @@ typedef struct kb_render_resources {
     kr3d_material_handle cloth;
     kr3d_material_handle wood;
     kr3d_material_handle pocket, guide, cue;
+    kr3d_material_handle cushion, ivory, shadow, diamond, cue_butt, cue_tip;
     kr3d_material_handle ball[KB_MAX_BALLS];
 } kb_render_resources;
 
@@ -103,16 +104,22 @@ static bool resources_init(kb_render_resources *r, unsigned width, unsigned heig
         0xf4f2e8,0xe4bd21,0x315bb5,0xc83c32,0x6c4297,0xe77924,0x278653,0x7c2025,
         0x202025,0xe4bd21,0x315bb5,0xc83c32,0x6c4297,0xe77924,0x278653,0x7c2025};
     kr3d_device_desc desc = {.struct_size=sizeof(desc), .max_meshes=4,
-        .max_textures=1, .max_materials=24, .max_width=width, .max_height=height};
+        .max_textures=1, .max_materials=32, .max_width=width, .max_height=height};
     kr3d_error error;
     unsigned i;
     if (!kr3d_device_create(&desc, &r->device, &error) ||
         !create_cube(r->device, &r->cube) || !create_sphere(r->device, &r->sphere) ||
-        !create_material(r->device, rgba(20,94,62), &r->cloth) ||
-        !create_material(r->device, rgba(103,54,30), &r->wood) ||
+        !create_material(r->device, rgba(23,112,72), &r->cloth) ||
+        !create_material(r->device, rgba(112,59,31), &r->wood) ||
         !create_material(r->device, rgba(7,7,10), &r->pocket) ||
-        !create_material(r->device, rgba(240,225,137), &r->guide) ||
-        !create_material(r->device, rgba(188,139,73), &r->cue)) return false;
+        !create_material(r->device, rgba(246,220,92), &r->guide) ||
+        !create_material(r->device, rgba(220,183,112), &r->cue) ||
+        !create_material(r->device, rgba(14,76,48), &r->cushion) ||
+        !create_material(r->device, rgba(244,241,220), &r->ivory) ||
+        !create_material(r->device, rgba(8,27,20), &r->shadow) ||
+        !create_material(r->device, rgba(225,208,150), &r->diamond) ||
+        !create_material(r->device, rgba(75,28,18), &r->cue_butt) ||
+        !create_material(r->device, rgba(42,112,155), &r->cue_tip)) return false;
     for (i=0; i<KB_MAX_BALLS; ++i) {
         uint32_t c=colors[i];
         if (!create_material(r->device, rgba(c>>16u,(c>>8u)&255u,c&255u), &r->ball[i]))
@@ -178,7 +185,10 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  rect(p,w,h,(int)w-132,7,120,13,rgba(38,42,48));rect(p,w,h,(int)w-130,9,n,9,
  s&&s->charging?rgba(242,175,45):rgba(55,190,108));label(p,w,h,(int)w-128,11,"POWER",rgba(255,255,255),1);
  if(s){snprintf(b,sizeof(b),"SPIN %d %d  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
- if(s&&s->show_controls)label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  ESC PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
+ if(s&&s->show_controls){
+   label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  ESC PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
+   if(!s->placing_cue)label(p,w,h,(int)w/2-64,(int)h-24,"C V ORBIT  W S HEIGHT  TAB TOP",rgba(168,205,196),1);
+ }
  if(s&&s->status)label(p,w,h,10,33,s->status,rgba(255,220,80),1);
  if(m&&m->last_resolution.foul){snprintf(b,sizeof(b),"FOUL %s",foul_text(m->last_resolution.foul));
  rect(p,w,h,(int)w/2-80,33,160,18,rgba(105,22,27));label(p,w,h,(int)w/2-70,39,b,rgba(255,235,220),1);}
@@ -210,12 +220,15 @@ static void called_pocket_marker(uint32_t *p,unsigned w,unsigned h,const kb_rend
 
 static void ball_badges(uint32_t *p,unsigned w,unsigned h,const kb_physics_world *world,
                          kr3d_mat4 view,kr3d_mat4 projection){
- kr3d_mat4 clip=kr3d_mat4_mul(projection,view);unsigned i;
+ kr3d_mat4 clip=kr3d_mat4_mul(projection,view);unsigned i,j;int px[KB_MAX_BALLS],py[KB_MAX_BALLS];bool visible[KB_MAX_BALLS]={false};
+ for(i=1;i<KB_MAX_BALLS;++i)if(world->balls[i].active&&!world->balls[i].pocketed)
+   visible[i]=screen_point(clip,(kr3d_vec3){(float)world->balls[i].position.x,
+     (float)world->balls[i].position.y,(float)(world->balls[i].position.z+world->profile.ball_radius*.55)},w,h,&px[i],&py[i]);
  for(i=1;i<KB_MAX_BALLS;++i)if(world->balls[i].active&&!world->balls[i].pocketed){
-   int x,y,xx,yy;char b[3];
-   if(!screen_point(clip,(kr3d_vec3){(float)world->balls[i].position.x,
-      (float)world->balls[i].position.y,(float)(world->balls[i].position.z+world->profile.ball_radius*.55)},w,h,&x,&y))continue;
-   for(yy=-5;yy<=5;++yy)for(xx=-5;xx<=5;++xx)if(xx*xx+yy*yy<=25)rect(p,w,h,x+xx,y+yy,1,1,rgba(247,245,230));
+   int x=px[i],y=py[i],xx,yy;char b[3];bool crowded=false;if(!visible[i])continue;
+   for(j=1;j<KB_MAX_BALLS;++j)if(j!=i&&visible[j]){int dx=x-px[j],dy=y-py[j];if(dx*dx+dy*dy<100){crowded=true;break;}}
+   if(crowded)continue;
+   for(yy=-4;yy<=4;++yy)for(xx=-4;xx<=4;++xx)if(xx*xx+yy*yy<=16)rect(p,w,h,x+xx,y+yy,1,1,rgba(247,245,230));
    snprintf(b,sizeof(b),"%u",i);label(p,w,h,x-(i>9?3:1),y-2,b,rgba(10,10,14),1);
  }
 }
@@ -249,32 +262,64 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
     kr3d_mat4 view, projection; kr3d_error error; unsigned i; bool ok=false;
     kr3d_vec3 eye;
     if(renderer==NULL||world==NULL||color==NULL||depth==NULL||width<64||height<64||width>renderer->max_width||height>renderer->max_height)return false;
-    r=&renderer->resources;eye=state&&state->camera==KB_RENDER_CAMERA_OVERHEAD?(kr3d_vec3){0,-0.01f,3.25f}:(kr3d_vec3){1.65f,-2.15f,1.65f};
+    r=&renderer->resources;
+    if(state&&state->camera_view)eye=(kr3d_vec3){(float)state->camera_view->position[0],
+        (float)state->camera_view->position[1],(float)state->camera_view->position[2]};
+    else eye=state&&state->camera==KB_RENDER_CAMERA_OVERHEAD?(kr3d_vec3){0,-0.01f,3.25f}:(kr3d_vec3){1.65f,-2.15f,1.65f};
     if (!kr3d_mat4_look_at(eye,(kr3d_vec3){0,0,0},
                            (kr3d_vec3){0,0,1},&view) ||
         !kr3d_mat4_perspective(0.78f,(float)width/(float)height,0.05f,20.0f,&projection)) goto done;
     frame=(kr3d_frame_desc){.struct_size=sizeof(frame),.width=width,.height=height,
         .color=color,.depth=depth,
         .clear_rgba=rgba(14,13,20),.view=view,.projection=projection,
-        .light_direction={-0.4f,-0.6f,-1.0f},.ambient=0.35f,.directional=0.85f};
+        .light_direction={-0.35f,-0.55f,-1.0f},.ambient=0.46f,.directional=0.78f};
     if (!kr3d_frame_begin(r->device,&frame,&error)) goto done;
-    if (!draw_scaled(r->device,r->cube,r->wood,0,0,-0.07f,0.82f,1.46f,0.09f) ||
+    /* A deep cabinet, bright slate and inset rubber give the table a readable
+       silhouette even at the terminal's modest framebuffer resolution. */
+    if (!draw_scaled(r->device,r->cube,r->shadow,.03f,.05f,-.17f,.84f,1.48f,.025f) ||
+        !draw_scaled(r->device,r->cube,r->wood,0,0,-0.07f,0.82f,1.46f,0.09f) ||
         !draw_scaled(r->device,r->cube,r->cloth,0,0,0,0.635f,1.27f,0.012f) ||
         !draw_scaled(r->device,r->cube,r->wood,-0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
         !draw_scaled(r->device,r->cube,r->wood,0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
         !draw_scaled(r->device,r->cube,r->wood,0,-1.34f,0.06f,0.70f,0.05f,0.08f) ||
-        !draw_scaled(r->device,r->cube,r->wood,0,1.34f,0.06f,0.70f,0.05f,0.08f)) goto done;
+        !draw_scaled(r->device,r->cube,r->wood,0,1.34f,0.06f,0.70f,0.05f,0.08f) ||
+        !draw_scaled(r->device,r->cube,r->cushion,-.655f,0,.055f,.018f,1.19f,.055f) ||
+        !draw_scaled(r->device,r->cube,r->cushion,.655f,0,.055f,.018f,1.19f,.055f) ||
+        !draw_scaled(r->device,r->cube,r->cushion,0,-1.29f,.055f,.56f,.018f,.055f) ||
+        !draw_scaled(r->device,r->cube,r->cushion,0,1.29f,.055f,.56f,.018f,.055f)) goto done;
+    /* Rail sights. */
+    for(i=0;i<3;++i){float y=-.67f+(float)i*.67f;
+      if(!draw_scaled(r->device,r->cube,r->diamond,-.704f,y,.148f,.012f,.022f,.004f)||
+         !draw_scaled(r->device,r->cube,r->diamond,.704f,y,.148f,.012f,.022f,.004f))goto done;}
+    for(i=0;i<5;++i){float x=-.46f+(float)i*.23f;
+      if(!draw_scaled(r->device,r->cube,r->diamond,x,-1.345f,.148f,.018f,.009f,.004f)||
+         !draw_scaled(r->device,r->cube,r->diamond,x,1.345f,.148f,.018f,.009f,.004f))goto done;}
     {static const float p[6][2]={{-.635f,-1.27f},{.635f,-1.27f},{-.635f,0},{.635f,0},{-.635f,1.27f},{.635f,1.27f}};
      for(i=0;i<6;++i)if(!draw_scaled(r->device,r->sphere,r->pocket,p[i][0],p[i][1],-.025f,.085f,.085f,.035f))goto done;}
     if(state&&world->balls[0].active&&!world->balls[0].pocketed&&(!state->match||state->match->phase!=KB_PHASE_SHOT_IN_MOTION)){
       float a=(float)(state->aim_turns*2*KB_PI_F),x=(float)world->balls[0].position.x,y=(float)world->balls[0].position.y,dx=cosf(a),dy=sinf(a);
-      if((state->show_aim_guide&&!draw_rotated(r->device,r->cube,r->guide,x+dx*.45f,y+dy*.45f,.035f,.45f,.005f,.005f,a))||
-         !draw_rotated(r->device,r->cube,r->cue,x-dx*.38f,y-dy*.38f,.07f,.31f,.012f,.012f,a))goto done;}
+      float pull=.08f+(float)fmax(0.0,fmin(1.0,state->power))*.16f;
+      if(state->show_aim_guide){unsigned segment;for(segment=0;segment<7;++segment){float d=.10f+(float)segment*.14f;
+        if(!draw_rotated(r->device,r->cube,r->guide,x+dx*d,y+dy*d,.038f,.045f,.006f,.004f,a))goto done;}}
+      if(!draw_rotated(r->device,r->cube,r->cue,x-dx*(.31f+pull),y-dy*(.31f+pull),.072f,.27f,.010f,.010f,a)||
+         !draw_rotated(r->device,r->cube,r->cue_butt,x-dx*(.72f+pull),y-dy*(.72f+pull),.074f,.15f,.018f,.018f,a)||
+         !draw_rotated(r->device,r->cube,r->cue_tip,x-dx*(.035f+pull),y-dy*(.035f+pull),.071f,.018f,.014f,.014f,a))goto done;}
+    /* Contact shadows anchor balls to the cloth. */
+    for(i=0;i<KB_MAX_BALLS;++i)if(world->balls[i].active&&!world->balls[i].pocketed){
+      float radius=(float)world->profile.ball_radius;
+      if(!draw_scaled(r->device,r->sphere,r->shadow,(float)world->balls[i].position.x+.006f,
+        (float)world->balls[i].position.y+.008f,.014f,radius*.88f,radius*.64f,.002f))goto done;}
     for(i=0;i<KB_MAX_BALLS;++i) if(world->balls[i].active&&!world->balls[i].pocketed) {
         float radius=(float)world->profile.ball_radius;
-        if(!draw_scaled(r->device,r->sphere,r->ball[i],(float)world->balls[i].position.x,
+        kr3d_material_handle base=i>=9?r->ivory:r->ball[i];
+        if(!draw_scaled(r->device,r->sphere,base,(float)world->balls[i].position.x,
                         (float)world->balls[i].position.y,(float)world->balls[i].position.z,
                         radius,radius,radius)) goto done;
+        /* Stripes are a slightly wider colored equatorial ellipsoid piercing
+           an ivory sphere, giving a genuine white/color/white profile. */
+        if(i>=9&&!draw_scaled(r->device,r->sphere,r->ball[i],(float)world->balls[i].position.x,
+             (float)world->balls[i].position.y,(float)world->balls[i].position.z,
+             radius*1.012f,radius*1.012f,radius*.48f))goto done;
     }
     result.struct_size=sizeof(result);
     if(!kr3d_frame_end(r->device,&result,&error)) goto done;
