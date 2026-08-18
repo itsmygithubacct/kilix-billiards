@@ -10,10 +10,10 @@
 
 static bool content_valid(const kb_runtime_content *c) {
     return c && kb_physics_profile_valid(&c->physics) &&
-           kb_rules_profile_valid(&c->rules) && kb_table_profile_valid(&c->table) &&
+           kb_rules_manifest_v1_matches_canonical(&c->rules_manifest) && kb_table_manifest_v1_matches_canonical(&c->table_manifest) &&
            c->physics_id == kb_physics_profile_hash(&c->physics) &&
-           c->rules_id == kb_rules_profile_hash(&c->rules) &&
-           c->table_id == kb_table_profile_hash(&c->table) &&
+           c->rules_id == kb_rules_manifest_v1_identity(&c->rules_manifest) &&
+           c->table_id == kb_table_manifest_v1_identity(&c->table_manifest) &&
            c->compatibility_id == kb_content_compatibility_id(
                c->physics_id, c->rules_id, c->table_id);
 }
@@ -22,11 +22,11 @@ static kb_runtime_content default_content(void) {
     kb_runtime_content c;
     memset(&c, 0, sizeof(c));
     c.physics = kb_physics_default_profile();
-    c.rules = kb_rules_default_profile();
-    c.table = kb_table_default_profile();
+    c.rules_manifest = kb_rules_manifest_v1_canonical();
+    c.table_manifest = kb_table_manifest_v1_canonical();
     c.physics_id = kb_physics_profile_hash(&c.physics);
-    c.rules_id = kb_rules_profile_hash(&c.rules);
-    c.table_id = kb_table_profile_hash(&c.table);
+    c.rules_id = kb_rules_manifest_v1_identity(&c.rules_manifest);
+    c.table_id = kb_table_manifest_v1_identity(&c.table_manifest);
     c.compatibility_id = kb_content_compatibility_id(
         c.physics_id, c.rules_id, c.table_id);
     return c;

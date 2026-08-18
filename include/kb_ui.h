@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "kb_match.h"
+#include "kb_notice.h"
 #include "kb_persist.h"
 
 #define KB_UI_HELP_WIDTH 512u
@@ -24,11 +25,13 @@ typedef struct kb_ui_hud_model {
     uint8_t power_percent;
     uint8_t elevation_percent;
     bool practice,ball_in_hand,paused,game_over;
+    kb_notice notice;
 } kb_ui_hud_model;
 
 bool kb_ui_hud_from_match(kb_ui_hud_model *out,const kb_match *match,
                           bool practice,double power,double spin_x,double spin_y,double elevation,
                           uint8_t called_pocket,bool ball_in_hand,bool paused);
+void kb_ui_hud_set_notice(kb_ui_hud_model *model,const kb_notice *notice);
 bool kb_ui_hud_rgba(const kb_ui_hud_model *model,uint32_t *pixels,
                     uint32_t width,uint32_t height);
 

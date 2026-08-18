@@ -43,6 +43,9 @@ bool kb_ui_hud_from_match(kb_ui_hud_model*out,const kb_match*m,bool practice,
    model.group[player]==KB_GROUP_STRIPES?UINT16_C(0xfe00):0;model.remaining[player]=(uint8_t)(7u-bit_count(m->pocketed_mask&mask));}
  *out=model;return true;}
 
+void kb_ui_hud_set_notice(kb_ui_hud_model*m,const kb_notice*n)
+{if(!m)return;m->notice=n&&kb_notice_valid(n)?*n:(kb_notice){0};}
+
 static const char *group_name(kb_group group)
 {return group==KB_GROUP_SOLIDS?"SOLIDS":group==KB_GROUP_STRIPES?"STRIPES":"OPEN";}
 static const char *foul_name(kb_foul foul)
@@ -60,7 +63,8 @@ bool kb_ui_hud_rgba(const kb_ui_hud_model*m,uint32_t*p,uint32_t w,uint32_t h)
  if(m->group[0]==KB_GROUP_OPEN)snprintf(line,sizeof line,"OPEN  POWER %u  ELEV %u  SPIN %d %d  POCKET %u",m->power_percent,m->elevation_percent,m->spin_x,m->spin_y,m->called_pocket+1u);
  else snprintf(line,sizeof line,"P1 LEFT %u  P2 LEFT %u  POWER %u  ELEV %u  SPIN %d %d  POCKET %u",m->remaining[0],m->remaining[1],m->power_percent,m->elevation_percent,m->spin_x,m->spin_y,m->called_pocket+1u);
  text(p,w,h,14,60,line,color(150,220,190),1);
- if(m->game_over){snprintf(line,sizeof line,"GAME OVER   PLAYER %u WINS",m->winner+1u);text(p,w,h,14,84,line,color(255,196,58),1);}
+ if(kb_notice_valid(&m->notice)){uint32_t c=m->notice.severity>=KB_NOTICE_ERROR?color(255,125,112):m->notice.severity==KB_NOTICE_WARNING?color(255,196,58):color(115,195,255);text(p,w,h,14,84,m->notice.text,c,1);}
+ else if(m->game_over){snprintf(line,sizeof line,"GAME OVER   PLAYER %u WINS",m->winner+1u);text(p,w,h,14,84,line,color(255,196,58),1);}
  else if(m->foul!=KB_FOUL_NONE){snprintf(line,sizeof line,"FOUL %s   BALL IN HAND PLAYER %u",foul_name(m->foul),m->current_player+1u);text(p,w,h,14,84,line,color(255,125,112),1);}
  else if(m->ball_in_hand){snprintf(line,sizeof line,"BALL IN HAND   PLAYER %u",m->current_player+1u);text(p,w,h,14,84,line,color(115,195,255),1);}
  else if(m->paused)text(p,w,h,14,84,"PAUSED   P RESUME",color(255,196,58),1);

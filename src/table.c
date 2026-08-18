@@ -30,8 +30,8 @@ bool kb_table_cushion_segment(uint8_t id, double hw, double hl,
     double corner_gap, side_gap, xl, yl;
     if (out == NULL || id >= KB_CUSHION_SEGMENT_COUNT ||
         !dimensions_valid(hw, hl, ball_radius, pocket_radius)) return false;
-    corner_gap = pocket_radius * 1.12;
-    side_gap = pocket_radius * 1.18;
+    corner_gap = pocket_radius * KB_TABLE_V1_CORNER_GAP_SCALE;
+    side_gap = pocket_radius * KB_TABLE_V1_SIDE_GAP_SCALE;
     xl = hw - ball_radius;
     yl = hl - ball_radius;
     switch (id) {
@@ -50,8 +50,8 @@ bool kb_table_cushion_jaw(uint8_t id, double hw, double hl,
     double corner_gap, side_gap;
     if (out == NULL || id >= KB_CUSHION_JAW_COUNT ||
         !dimensions_valid(hw, hl, pocket_radius * 0.5, pocket_radius)) return false;
-    corner_gap = pocket_radius * 1.12;
-    side_gap = pocket_radius * 1.18;
+    corner_gap = pocket_radius * KB_TABLE_V1_CORNER_GAP_SCALE;
+    side_gap = pocket_radius * KB_TABLE_V1_SIDE_GAP_SCALE;
     switch (id) {
     case 0: *out=(kb_table_jaw){-hw+corner_gap,-hl}; break;
     case 1: *out=(kb_table_jaw){ hw-corner_gap,-hl}; break;
@@ -73,6 +73,6 @@ double kb_table_pocket_capture_radius(double ball_radius, double pocket_radius) 
     double capture;
     if (!isfinite(ball_radius) || !isfinite(pocket_radius) || ball_radius <= 0.0 ||
         pocket_radius <= ball_radius) return 0.0;
-    capture = pocket_radius - ball_radius * 0.28;
+    capture = pocket_radius - ball_radius * KB_TABLE_V1_CAPTURE_RADIUS_BALL_SCALE;
     return capture > ball_radius ? capture : ball_radius;
 }

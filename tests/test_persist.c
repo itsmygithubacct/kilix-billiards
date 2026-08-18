@@ -41,11 +41,11 @@ static kb_runtime_content make_content(double rolling_friction) {
     memset(&c, 0, sizeof(c));
     c.physics = kb_physics_default_profile();
     c.physics.rolling_friction = rolling_friction;
-    c.rules = kb_rules_default_profile();
-    c.table = kb_table_default_profile();
+    c.rules_manifest = kb_rules_manifest_v1_canonical();
+    c.table_manifest = kb_table_manifest_v1_canonical();
     c.physics_id = kb_physics_profile_hash(&c.physics);
-    c.rules_id = kb_rules_profile_hash(&c.rules);
-    c.table_id = kb_table_profile_hash(&c.table);
+    c.rules_id = kb_rules_manifest_v1_identity(&c.rules_manifest);
+    c.table_id = kb_table_manifest_v1_identity(&c.table_manifest);
     c.compatibility_id = kb_content_compatibility_id(
         c.physics_id, c.rules_id, c.table_id);
     return c;
@@ -94,8 +94,8 @@ static void test_match(void) {
     assert(decoded_world.tick == 1234u);
     assert(decoded_world.balls[8].position.x == -0.25);
     assert(kb_physics_hash(&decoded_world) == kb_physics_hash(&world));
-    mismatch.table.capture_radius_ball_scale += 0.01;
-    mismatch.table_id = kb_table_profile_hash(&mismatch.table);
+    mismatch.table_manifest.capture_radius_ball_scale += 0.01;
+    mismatch.table_id = kb_table_manifest_v1_identity(&mismatch.table_manifest);
     mismatch.compatibility_id = kb_content_compatibility_id(
         mismatch.physics_id, mismatch.rules_id, mismatch.table_id);
     assert_decode_unchanged(bytes, written, &mismatch);

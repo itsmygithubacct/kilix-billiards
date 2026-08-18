@@ -11,6 +11,18 @@
 extern const kilix_game_audio_cue_spec kb_audio_runtime_cues[];
 extern const size_t kb_audio_runtime_cue_count;
 
+typedef struct kb_audio_runtime_diagnostics {
+    uint64_t submitted;
+    uint64_t coalesced;
+    uint64_t dropped;
+    uint64_t overflow;
+    uint64_t playback_failed;
+    uint64_t loop_failed;
+} kb_audio_runtime_diagnostics;
+
+/* Process-lifetime, saturating counters shared by both runtime backends. */
+kb_audio_runtime_diagnostics kb_audio_runtime_get_diagnostics(void);
+
 void kb_audio_runtime_add_world_events(kb_audio_frame *frame,
                                        const kb_physics_world *world);
 void kb_audio_runtime_add_strike(kb_audio_frame *frame,

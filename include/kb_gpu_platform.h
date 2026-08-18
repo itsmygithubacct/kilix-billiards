@@ -5,6 +5,21 @@
 #include <stdint.h>
 
 typedef struct kb_gpu_window kb_gpu_window;
+typedef enum kb_gpu_failure_stage {
+    KB_GPU_FAILURE_NONE=0,
+    KB_GPU_FAILURE_PLATFORM_CREATE,
+    KB_GPU_FAILURE_SCENE_INIT,
+    KB_GPU_FAILURE_FRAME_BEGIN,
+    KB_GPU_FAILURE_DRAW_SUBMIT,
+    KB_GPU_FAILURE_FRAME_END,
+    KB_GPU_FAILURE_SWAP
+} kb_gpu_failure_stage;
+enum { KB_GPU_FAILURE_MESSAGE_CAPACITY=160 };
+typedef struct kb_gpu_failure {
+    kb_gpu_failure_stage stage;
+    int32_t technical_code;
+    char message[KB_GPU_FAILURE_MESSAGE_CAPACITY];
+} kb_gpu_failure;
 enum { KB_GPU_MIN_WIDTH=320, KB_GPU_MIN_HEIGHT=200,
        KB_GPU_MAX_WIDTH=4096, KB_GPU_MAX_HEIGHT=4096,
        KB_GPU_EVENT_CAPACITY=64 };
@@ -107,6 +122,9 @@ static inline bool kb_gpu_surface_renderable(bool configured,bool suspended)
 
 bool kb_gpu_window_create(uint32_t width,uint32_t height,const char *title,
                           kb_gpu_window **out,char *error,uint32_t error_size);
+bool kb_gpu_window_create_diagnostic(uint32_t width,uint32_t height,
+                          const char *title,kb_gpu_window **out,char *error,
+                          uint32_t error_size,kb_gpu_failure *failure);
 void kb_gpu_window_destroy(kb_gpu_window *window);
 bool kb_gpu_window_dispatch(kb_gpu_window *window,int timeout_ms);
 bool kb_gpu_window_next_event(kb_gpu_window *window,kb_gpu_event *event);
@@ -118,5 +136,8 @@ kb_gpu_present_mode kb_gpu_window_present_mode(const kb_gpu_window *window);
 uint32_t kb_gpu_window_width(const kb_gpu_window *window);
 uint32_t kb_gpu_window_height(const kb_gpu_window *window);
 bool kb_gpu_window_swap(kb_gpu_window *window);
+bool kb_gpu_window_swap_diagnostic(kb_gpu_window *window,
+                                   kb_gpu_failure *failure);
+kb_gpu_failure kb_gpu_window_get_failure(const kb_gpu_window *window);
 
 #endif

@@ -95,12 +95,14 @@ int main(void) {
     state.spin_x=-.4;state.spin_y=.3;state.show_controls=true;
     state.status="LOCAL 8-BALL";
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&normal_hash);
-    {kb_settings accessibility;uint64_t accessible_default,accessible_scaled,accessible_contrast;
-     kb_settings_default(&accessibility);state.settings=&accessibility;
+    {static const kb_notice_code codes[]={KB_NOTICE_SAVE_FAILED,KB_NOTICE_AUDIO_UNAVAILABLE,KB_NOTICE_BACKEND_FALLBACK,KB_NOTICE_CONTENT_INVALID,KB_NOTICE_RUNTIME_FATAL};kb_notice notice;uint64_t previous=normal_hash,current;size_t i;
+     state.notice=&notice;for(i=0;i<sizeof codes/sizeof codes[0];++i){kb_notice_clear(&notice);assert(kb_notice_post(&notice,codes[i],0,true));draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&current);assert(current!=previous);previous=current;}state.notice=NULL;}
+    {kb_settings accessibility;kb_notice notice;uint64_t accessible_default,accessible_scaled,accessible_contrast;
+     kb_settings_default(&accessibility);kb_notice_clear(&notice);assert(kb_notice_post(&notice,KB_NOTICE_SAVE_INCOMPATIBLE,0,true));state.settings=&accessibility;state.notice=&notice;
      draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_default);
      accessibility.render_scale=150;draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_scaled);
      accessibility.high_contrast=true;draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_contrast);
-     assert(accessible_default!=accessible_scaled&&accessible_scaled!=accessible_contrast);state.settings=NULL;}
+     assert(accessible_default!=accessible_scaled&&accessible_scaled!=accessible_contrast);state.settings=NULL;state.notice=NULL;}
 
     state.called_pocket=5;
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&called_hash);

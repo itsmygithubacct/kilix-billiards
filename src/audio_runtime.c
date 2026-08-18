@@ -2,6 +2,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <stdatomic.h>
 
 #define CUE(id,name,gain) {id,0u,"assets/audio/" name ".wav",gain,1.0f,false}
 const kilix_game_audio_cue_spec kb_audio_runtime_cues[]={
@@ -20,6 +21,13 @@ const kilix_game_audio_cue_spec kb_audio_runtime_cues[]={
 #undef CUE
 const size_t kb_audio_runtime_cue_count=sizeof kb_audio_runtime_cues/sizeof kb_audio_runtime_cues[0];
 
+static _Atomic uint64_t diag_submitted,diag_coalesced,diag_dropped,
+                        diag_overflow,diag_playback_failed,diag_loop_failed;
+static void diag_add(_Atomic uint64_t*counter,uint64_t amount)
+{uint64_t old=atomic_load_explicit(counter,memory_order_relaxed);while(amount&&old!=UINT64_MAX){uint64_t next=UINT64_MAX-old<amount?UINT64_MAX:old+amount;if(atomic_compare_exchange_weak_explicit(counter,&old,next,memory_order_relaxed,memory_order_relaxed))break;}}
+kb_audio_runtime_diagnostics kb_audio_runtime_get_diagnostics(void)
+{return(kb_audio_runtime_diagnostics){atomic_load_explicit(&diag_submitted,memory_order_relaxed),atomic_load_explicit(&diag_coalesced,memory_order_relaxed),atomic_load_explicit(&diag_dropped,memory_order_relaxed),atomic_load_explicit(&diag_overflow,memory_order_relaxed),atomic_load_explicit(&diag_playback_failed,memory_order_relaxed),atomic_load_explicit(&diag_loop_failed,memory_order_relaxed)};}
+
 static uint32_t milli(double value)
 {if(!(value>0))return 0;if(value>=(double)UINT32_MAX/1000.0)return UINT32_MAX;return (uint32_t)(value*1000.0+.5);}
 static int32_t position_milli(double value)
@@ -34,6 +42,6 @@ void kb_audio_runtime_add_strike(kb_audio_frame*frame,const kb_physics_world*w,b
 static kilix_game_audio_bus cue_bus(kb_audio_cue cue)
 {if(cue==KB_AUDIO_CUE_UI_MOVE||cue==KB_AUDIO_CUE_UI_CONFIRM)return KILIX_GAME_AUDIO_BUS_UI;if(cue==KB_AUDIO_CUE_AMBIENCE)return KILIX_GAME_AUDIO_BUS_AMBIENCE;if(cue==KB_AUDIO_CUE_MUSIC)return KILIX_GAME_AUDIO_BUS_MUSIC;return KILIX_GAME_AUDIO_BUS_SFX;}
 void kb_audio_runtime_flush(kilix_game_audio*a,bool ready,kb_audio_frame*frame)
-{if(!frame)return;if(ready)for(uint8_t i=0;i<frame->count;++i)(void)kilix_game_audio_play_pan(a,(uint32_t)frame->events[i].cue,cue_bus(frame->events[i].cue),(float)frame->events[i].gain_milli/1000.0f,1.0f,(float)frame->events[i].pan_milli/1000.0f);kb_audio_frame_reset(frame);}
+{if(!frame)return;diag_add(&diag_submitted,frame->submitted);diag_add(&diag_coalesced,frame->coalesced);diag_add(&diag_dropped,frame->dropped);if(frame->overflowed)diag_add(&diag_overflow,1u);for(uint8_t i=0;i<frame->count;++i)if(!ready||kilix_game_audio_play_pan(a,(uint32_t)frame->events[i].cue,cue_bus(frame->events[i].cue),(float)frame->events[i].gain_milli/1000.0f,1.0f,(float)frame->events[i].pan_milli/1000.0f)<0)diag_add(&diag_playback_failed,1u);kb_audio_frame_reset(frame);}
 void kb_audio_runtime_start_beds(kilix_game_audio*a,bool ready)
-{if(!ready)return;(void)kilix_game_audio_loop(a,KB_AUDIO_CUE_AMBIENCE,KILIX_GAME_AUDIO_BUS_AMBIENCE,.32f,1);(void)kilix_game_audio_loop(a,KB_AUDIO_CUE_MUSIC,KILIX_GAME_AUDIO_BUS_MUSIC,.20f,1);}
+{if(!ready){diag_add(&diag_loop_failed,2u);return;}if(kilix_game_audio_loop(a,KB_AUDIO_CUE_AMBIENCE,KILIX_GAME_AUDIO_BUS_AMBIENCE,.32f,1)<0)diag_add(&diag_loop_failed,1u);if(kilix_game_audio_loop(a,KB_AUDIO_CUE_MUSIC,KILIX_GAME_AUDIO_BUS_MUSIC,.20f,1)<0)diag_add(&diag_loop_failed,1u);}

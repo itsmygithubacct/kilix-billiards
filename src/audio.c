@@ -131,13 +131,14 @@ int16_t kb_audio_world_pan(int32_t x,int32_t half_width)
 {if(half_width<=0)return 0;int64_t pan=(int64_t)x*1000/half_width;if(pan>1000)pan=1000;if(pan<-1000)pan=-1000;return (int16_t)pan;}
 
 void kb_audio_frame_reset(kb_audio_frame*frame){if(frame)*frame=(kb_audio_frame){0};}
+static void frame_count_add(uint32_t*value){if(*value<UINT32_MAX)++*value;}
 
 bool kb_audio_frame_add_cue(kb_audio_frame*frame,kb_audio_cue cue,uint16_t gain,int16_t pan)
-{if(!frame||cue>=KB_AUDIO_CUE_COUNT||gain>1000u||pan < -1000||pan > 1000)return false;for(uint8_t i=0;i<frame->count;++i)if(frame->events[i].cue==cue){if(gain>frame->events[i].gain_milli){frame->events[i].gain_milli=gain;frame->events[i].pan_milli=pan;}return true;}if(frame->count>=KB_AUDIO_FRAME_CAPACITY){frame->overflowed=true;return false;}frame->events[frame->count++]=(kb_audio_event){cue,gain,pan,0};return true;}
+{if(!frame||cue>=KB_AUDIO_CUE_COUNT||gain>1000u||pan < -1000||pan > 1000)return false;frame_count_add(&frame->submitted);for(uint8_t i=0;i<frame->count;++i)if(frame->events[i].cue==cue){frame_count_add(&frame->coalesced);if(gain>frame->events[i].gain_milli){frame->events[i].gain_milli=gain;frame->events[i].pan_milli=pan;}return true;}if(frame->count>=KB_AUDIO_FRAME_CAPACITY){frame->overflowed=true;frame_count_add(&frame->dropped);return false;}frame->events[frame->count++]=(kb_audio_event){cue,gain,pan,0};return true;}
 
 bool kb_audio_frame_add_impact(kb_audio_frame*frame,kb_audio_impact_family family,
                                uint32_t impulse,int32_t x,int32_t half_width)
-{kb_audio_cue cue=kb_audio_impact_cue(family,impulse);if(!frame||cue>=KB_AUDIO_CUE_COUNT)return false;for(uint8_t i=0;i<frame->count;++i){kb_audio_cue prior=kb_audio_impact_cue(family,frame->events[i].impulse_milli);if(frame->events[i].impulse_milli&&frame->events[i].cue==prior){if(impulse>frame->events[i].impulse_milli)frame->events[i]=(kb_audio_event){cue,kb_audio_impulse_gain(impulse),kb_audio_world_pan(x,half_width),impulse};return true;}}if(frame->count>=KB_AUDIO_FRAME_CAPACITY){frame->overflowed=true;return false;}frame->events[frame->count++]=(kb_audio_event){cue,kb_audio_impulse_gain(impulse),kb_audio_world_pan(x,half_width),impulse};return true;}
+{kb_audio_cue cue=kb_audio_impact_cue(family,impulse);if(!frame||cue>=KB_AUDIO_CUE_COUNT)return false;frame_count_add(&frame->submitted);for(uint8_t i=0;i<frame->count;++i){kb_audio_cue prior=kb_audio_impact_cue(family,frame->events[i].impulse_milli);if(frame->events[i].impulse_milli&&frame->events[i].cue==prior){frame_count_add(&frame->coalesced);if(impulse>frame->events[i].impulse_milli)frame->events[i]=(kb_audio_event){cue,kb_audio_impulse_gain(impulse),kb_audio_world_pan(x,half_width),impulse};return true;}}if(frame->count>=KB_AUDIO_FRAME_CAPACITY){frame->overflowed=true;frame_count_add(&frame->dropped);return false;}frame->events[frame->count++]=(kb_audio_event){cue,kb_audio_impulse_gain(impulse),kb_audio_world_pan(x,half_width),impulse};return true;}
 
 static bool put_u16(FILE *f, uint16_t v) {
     unsigned char b[2] = {(unsigned char)v, (unsigned char)(v >> 8)};

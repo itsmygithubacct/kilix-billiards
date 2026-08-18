@@ -19,9 +19,9 @@ int main(void) {
     kb_runtime_content content={0},mismatch;
 
     content.physics=kb_physics_default_profile();content.physics.rolling_friction=.013;
-    content.rules=kb_rules_default_profile();content.table=kb_table_default_profile();
+    content.rules_manifest=kb_rules_manifest_v1_canonical();content.table_manifest=kb_table_manifest_v1_canonical();
     content.physics_id=kb_physics_profile_hash(&content.physics);
-    content.rules_id=kb_rules_profile_hash(&content.rules);content.table_id=kb_table_profile_hash(&content.table);
+    content.rules_id=kb_rules_manifest_v1_identity(&content.rules_manifest);content.table_id=kb_table_manifest_v1_identity(&content.table_manifest);
     content.compatibility_id=kb_content_compatibility_id(content.physics_id,content.rules_id,content.table_id);
     assert(kb_game_begin_profile(&world,&match,seed,&content.physics));
     assert(kb_game_replay_init_content(&replay,seed,&content));

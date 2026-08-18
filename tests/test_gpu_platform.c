@@ -131,5 +131,12 @@ int main(void)
     keyboard_repeat();
     frame_pacing();
     bounded_loop_policy();
+#ifdef KB_HAVE_GPU
+    {kb_gpu_failure failure;kb_gpu_window*window=NULL;char error[32];
+     assert(!kb_gpu_window_create_diagnostic(1u,1u,"bad",&window,error,sizeof error,&failure));
+     assert(!window&&failure.stage==KB_GPU_FAILURE_PLATFORM_CREATE&&failure.message[0]);
+     assert(!kb_gpu_window_swap_diagnostic(NULL,&failure));
+     assert(failure.stage==KB_GPU_FAILURE_SWAP&&failure.technical_code!=0&&failure.message[0]);}
+#endif
     return 0;
 }

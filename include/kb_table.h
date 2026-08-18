@@ -7,6 +7,9 @@
 #define KB_POCKET_COUNT 6u
 #define KB_CUSHION_SEGMENT_COUNT 6u
 #define KB_CUSHION_JAW_COUNT 12u
+#define KB_TABLE_V1_CORNER_GAP_SCALE 1.12
+#define KB_TABLE_V1_SIDE_GAP_SCALE 1.18
+#define KB_TABLE_V1_CAPTURE_RADIUS_BALL_SCALE 0.28
 
 /* Stable pocket IDs, viewed with negative Y at the foot of the table. */
 typedef enum kb_pocket_id {

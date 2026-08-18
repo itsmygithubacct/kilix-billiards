@@ -211,7 +211,7 @@ static const char *foul_text(kb_foul f){switch(f){case KB_FOUL_NO_CONTACT:return
  case KB_FOUL_SCRATCH:return"SCRATCH";case KB_FOUL_ILLEGAL_BREAK:return"ILLEGAL BREAK";
  case KB_FOUL_INVALID_AUTHORITY:return"INVALID SHOT";default:return"";}}
 static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
- char b[96];const kb_match*m=s?s->match:NULL;const kb_ui_hud_model*u=s?s->hud:NULL;double power=s?s->power:0;int n;
+ char b[96];const kb_match*m=s?s->match:NULL;const kb_ui_hud_model*u=s?s->hud:NULL;const kb_notice*notice=s&&kb_notice_valid(s->notice)?s->notice:u&&kb_notice_valid(&u->notice)?&u->notice:NULL;double power=s?s->power:0;int n;
  bool high_contrast=s&&s->settings&&s->settings->high_contrast;int title_style=s&&s->settings&&s->settings->render_scale>=150&&w>=480?3:2;
  int top_height=s&&s->settings?22+(int)s->settings->render_scale/25:26;if(high_contrast&&top_height<30)top_height=30;
  if(power<0)power=0;
@@ -246,6 +246,8 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  if(s&&s->paused){rect(p,w,h,(int)w/2-90,(int)h/2-22,180,44,rgba(7,9,14));
  label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
  label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
+ if(notice){uint32_t c=notice->severity>=KB_NOTICE_ERROR?rgba(255,120,110):notice->severity==KB_NOTICE_WARNING?rgba(255,205,70):rgba(115,205,255);
+  rect(p,w,h,0,top_height,(int)w,22,high_contrast?rgba(0,0,0):rgba(28,24,22));label(p,w,h,10,top_height+7,notice->text,c,1);}
  if(s&&s->help){static const char*left[]={"A/D OR ARROWS AIM","F HOLD FINE AIM","E/B CUE ELEVATION","UP/DOWN POWER","SPACE/ENTER SHOOT",
   "I/J/K/L SPIN","[/] CALL POCKET","C/V ORBIT CAMERA","W/S CAMERA HEIGHT","TAB/O OVERHEAD"};
   static const char*right[]={"LEFT DRAG AIM","RIGHT DRAG ORBIT","WHEEL ZOOM","G AIM GUIDE","X REDUCED MOTION",

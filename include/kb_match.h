@@ -87,6 +87,7 @@ typedef struct kb_match {
 typedef struct kb_replay_header {
     uint64_t compatibility_id;
     uint64_t physics_hash;
+    /* Stable v2 wire field names; values are canonical manifest identities. */
     uint64_t rules_hash;
     uint64_t table_hash;
     uint64_t rack_seed;

@@ -67,7 +67,8 @@ failure to sleep within the shot bound. The reviewed candidate result at
 `a916587` is `property commands=10000 hash=2be5e550c9883237 status=ok`.
 
 `tests/test_fuzz_smoke.c` runs bounded deterministic mutation and truncation
-corpora through replay/save codecs, all three runtime JSON profile parsers, and
+corpora through replay/save codecs, the physics profile parser, both canonical
+rules/table manifest parsers, and
 transactional CLI parsing. `tests/test_scenarios.c` loads nine versioned,
 human-readable fixtures that pin physics identity, command, journal/resolution
 semantics, qualitative outcomes, and reviewed final authority hashes.

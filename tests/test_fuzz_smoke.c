@@ -12,17 +12,17 @@
 enum { MUTATIONS_PER_BYTE = 3 };
 
 static const char rules_json[] =
-    "{\"schema\":\"kilix-billiards-rules-8ball\",\"version\":1,"
+    "{\"schema\":\"kilix-billiards-rules-8ball-manifest\",\"version\":1,\"contract\":\"immutable-canonical\","
     "\"minimum_break_object_rails\":4,\"called_eight_required\":true,"
-    "\"open_table_eight_neutral\":true,\"mixed_group_keeps_open\":true,"
+    "\"open_table_eight_wrong_first\":true,\"mixed_group_keeps_open\":true,"
     "\"foul_ball_in_hand\":true}";
 static const char table_json[] =
-    "{\"schema\":\"kilix-billiards-table\",\"version\":1,\"pocket_count\":6,"
+    "{\"schema\":\"kilix-billiards-table-standard-manifest\",\"version\":1,\"contract\":\"immutable-canonical\",\"pocket_count\":6,"
     "\"cushion_segment_count\":6,\"cushion_jaw_count\":12,"
     "\"corner_gap_scale\":1.12,\"side_gap_scale\":1.18,"
     "\"capture_radius_ball_scale\":0.28}";
 static const char physics_json[] =
-    "{\"schema\":\"kilix-billiards-physics\",\"version\":1,\"units\":\"SI\","
+    "{\"schema\":\"kilix-billiards-physics\",\"version\":1,\"contract\":\"immutable-canonical\",\"units\":\"SI\","
     "\"ball_radius\":0.028575,\"ball_mass\":0.17,\"table_half_width\":0.635,"
     "\"table_half_length\":1.27,\"pocket_radius\":0.065,\"gravity\":9.80665,"
     "\"ball_restitution\":0.93,\"cushion_restitution\":0.78,"
@@ -42,11 +42,11 @@ static kb_runtime_content defaults(void) {
     kb_runtime_content c;
     memset(&c, 0, sizeof(c));
     c.physics = kb_physics_default_profile();
-    c.rules = kb_rules_default_profile();
-    c.table = kb_table_default_profile();
+    c.rules_manifest = kb_rules_manifest_v1_canonical();
+    c.table_manifest = kb_table_manifest_v1_canonical();
     c.physics_id = kb_physics_profile_hash(&c.physics);
-    c.rules_id = kb_rules_profile_hash(&c.rules);
-    c.table_id = kb_table_profile_hash(&c.table);
+    c.rules_id = kb_rules_manifest_v1_identity(&c.rules_manifest);
+    c.table_id = kb_table_manifest_v1_identity(&c.table_manifest);
     c.compatibility_id = kb_content_compatibility_id(
         c.physics_id, c.rules_id, c.table_id);
     return c;
@@ -124,23 +124,23 @@ static void json_one(const char *json, size_t length, unsigned kind) {
     char error[96];
     assert(changed != NULL);
     for (size_t n = 0; n < length; ++n) {
-        kb_physics_profile p, ps; kb_rules_profile r, rs; kb_table_profile t, ts;
+        kb_physics_profile p, ps; kb_rules_manifest_v1 r, rs; kb_table_manifest_v1 t, ts;
         memset(&ps, 0xa5, sizeof(ps)); memset(&rs, 0xa5, sizeof(rs)); memset(&ts, 0xa5, sizeof(ts));
         p=ps;r=rs;t=ts;
         if (kind == 0u) { assert(!kb_physics_profile_parse_json(json,n,&p,error,sizeof error)); assert(memcmp(&p,&ps,sizeof p)==0); }
-        else if (kind == 1u) { assert(!kb_rules_profile_parse_json(json,n,&r,error,sizeof error)); assert(memcmp(&r,&rs,sizeof r)==0); }
-        else { assert(!kb_table_profile_parse_json(json,n,&t,error,sizeof error)); assert(memcmp(&t,&ts,sizeof t)==0); }
+        else if (kind == 1u) { assert(!kb_rules_manifest_v1_parse_json(json,n,&r,error,sizeof error)); assert(memcmp(&r,&rs,sizeof r)==0); }
+        else { assert(!kb_table_manifest_v1_parse_json(json,n,&t,error,sizeof error)); assert(memcmp(&t,&ts,sizeof t)==0); }
     }
     for (size_t i = 0; i < length; ++i) for (unsigned v = 0; v < MUTATIONS_PER_BYTE; ++v) {
         bool ok; memcpy(changed,json,length); changed[i]=(char)mutation((uint8_t)changed[i],v);
         if (kind == 0u) { kb_physics_profile p, before;memset(&before,0xa5,sizeof before);p=before;ok=kb_physics_profile_parse_json(changed,length,&p,error,sizeof error);if(!ok)assert(memcmp(&p,&before,sizeof p)==0);else assert(kb_physics_profile_valid(&p)); }
-        else if (kind == 1u) { kb_rules_profile p,before;memset(&before,0xa5,sizeof before);p=before;ok=kb_rules_profile_parse_json(changed,length,&p,error,sizeof error);if(!ok)assert(memcmp(&p,&before,sizeof p)==0);else assert(kb_rules_profile_valid(&p)); }
-        else { kb_table_profile p,before;memset(&before,0xa5,sizeof before);p=before;ok=kb_table_profile_parse_json(changed,length,&p,error,sizeof error);if(!ok)assert(memcmp(&p,&before,sizeof p)==0);else assert(kb_table_profile_valid(&p)); }
+        else if (kind == 1u) { kb_rules_manifest_v1 p,before;memset(&before,0xa5,sizeof before);p=before;ok=kb_rules_manifest_v1_parse_json(changed,length,&p,error,sizeof error);if(!ok)assert(memcmp(&p,&before,sizeof p)==0);else assert(kb_rules_manifest_v1_matches_canonical(&p)); }
+        else { kb_table_manifest_v1 p,before;memset(&before,0xa5,sizeof before);p=before;ok=kb_table_manifest_v1_parse_json(changed,length,&p,error,sizeof error);if(!ok)assert(memcmp(&p,&before,sizeof p)==0);else assert(kb_table_manifest_v1_matches_canonical(&p)); }
     }
     memcpy(changed,json,length);changed[length]=' ';changed[length+1]='x';
     if(kind==0u){kb_physics_profile p;assert(!kb_physics_profile_parse_json(changed,length+2u,&p,error,sizeof error));}
-    else if(kind==1u){kb_rules_profile p;assert(!kb_rules_profile_parse_json(changed,length+2u,&p,error,sizeof error));}
-    else{kb_table_profile p;assert(!kb_table_profile_parse_json(changed,length+2u,&p,error,sizeof error));}
+    else if(kind==1u){kb_rules_manifest_v1 p;assert(!kb_rules_manifest_v1_parse_json(changed,length+2u,&p,error,sizeof error));}
+    else{kb_table_manifest_v1 p;assert(!kb_table_manifest_v1_parse_json(changed,length+2u,&p,error,sizeof error));}
     free(changed);
 }
 

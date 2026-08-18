@@ -61,7 +61,7 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game \
+TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules test_scenarios
@@ -71,7 +71,7 @@ TEST_FUZZ_NAMES = test_fuzz_smoke
 TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
-DOC_FILES = README.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
+DOC_FILES = README.md docs/CONTENT.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
 PACKAGE_VERSION = 0.2.0
 PACKAGE_FLAVOR ?= portable
 PACKAGE_NAME = kilix-billiards-$(PACKAGE_VERSION)-$(PACKAGE_FLAVOR)

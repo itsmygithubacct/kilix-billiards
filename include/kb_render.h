@@ -23,6 +23,7 @@ typedef struct kb_render_state {
     bool settings_open;
     unsigned setting_row;
     const char *status;
+    const kb_notice *notice;
     /* Pointer coordinates are normalized framebuffer coordinates in [0,1].
        They are presentation-only and deliberately do not enter game authority. */
     bool pointer_visible;

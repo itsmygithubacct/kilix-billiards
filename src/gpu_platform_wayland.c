@@ -26,9 +26,12 @@ struct kb_gpu_window {
     kb_gpu_repeat_state repeat;
     double pointer_x,pointer_y,axis_x,axis_y;int32_t axis_x120,axis_y120;
     bool configured,close,pointer_inside,axis_pending,activated,suspended,frame_ready,swap_interval;
+    kb_gpu_failure failure;
 };
 
 static void set_error(char*out,uint32_t size,const char*message){if(out&&size)(void)snprintf(out,size,"%s",message);}
+static void set_failure(kb_gpu_failure*out,kb_gpu_failure_stage stage,int32_t code,const char*message)
+{if(!out)return;*out=(kb_gpu_failure){.stage=stage,.technical_code=code};if(message)(void)snprintf(out->message,sizeof out->message,"%s",message);}
 
 static void push_event(kb_gpu_window*w,kb_gpu_event e){(void)kb_gpu_event_buffer_push(&w->event_buffer,e);}
 static uint64_t monotonic_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;return(uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
@@ -117,16 +120,19 @@ static const struct wl_registry_listener registry_listener={registry_global,regi
 bool kb_gpu_available(void)
 {const char*name=getenv("WAYLAND_DISPLAY");if(!name||!*name)return false;struct wl_display*d=wl_display_connect(NULL);if(!d)return false;wl_display_disconnect(d);return true;}
 
-bool kb_gpu_window_create(uint32_t width,uint32_t height,const char*title,kb_gpu_window**out,char*error,uint32_t error_size)
+bool kb_gpu_window_create_diagnostic(uint32_t width,uint32_t height,const char*title,kb_gpu_window**out,char*error,uint32_t error_size,kb_gpu_failure*failure)
 {
+    set_failure(failure,KB_GPU_FAILURE_NONE,0,NULL);
     if(out)*out=NULL;
-    if(!out||width<KB_GPU_MIN_WIDTH||height<KB_GPU_MIN_HEIGHT||width>KB_GPU_MAX_WIDTH||height>KB_GPU_MAX_HEIGHT){set_error(error,error_size,"invalid GPU window request");return false;}kb_gpu_window*w=calloc(1,sizeof*w);if(!w){set_error(error,error_size,"GPU window allocation failed");return false;}w->egl_display=EGL_NO_DISPLAY;w->context=EGL_NO_CONTEXT;w->egl_surface=EGL_NO_SURFACE;w->width=width;w->height=height;w->frame_ready=true;
+    if(!out||width<KB_GPU_MIN_WIDTH||height<KB_GPU_MIN_HEIGHT||width>KB_GPU_MAX_WIDTH||height>KB_GPU_MAX_HEIGHT){set_error(error,error_size,"invalid GPU window request");set_failure(failure,KB_GPU_FAILURE_PLATFORM_CREATE,EINVAL,"invalid GPU window request");return false;}kb_gpu_window*w=calloc(1,sizeof*w);if(!w){set_error(error,error_size,"GPU window allocation failed");set_failure(failure,KB_GPU_FAILURE_PLATFORM_CREATE,ENOMEM,"GPU window allocation failed");return false;}w->egl_display=EGL_NO_DISPLAY;w->context=EGL_NO_CONTEXT;w->egl_surface=EGL_NO_SURFACE;w->width=width;w->height=height;w->frame_ready=true;
     w->d=wl_display_connect(NULL);if(!w->d){set_error(error,error_size,"Wayland display unavailable");goto fail;}w->registry=wl_display_get_registry(w->d);wl_registry_add_listener(w->registry,&registry_listener,w);if(wl_display_roundtrip(w->d)<0||!w->compositor||!w->wm){set_error(error,error_size,"Wayland compositor lacks xdg-shell");goto fail;}
     w->xkb_context=xkb_context_new(XKB_CONTEXT_NO_FLAGS);if(!w->xkb_context){set_error(error,error_size,"xkb context creation failed");goto fail;}w->surface=wl_compositor_create_surface(w->compositor);w->xdg_surface=xdg_wm_base_get_xdg_surface(w->wm,w->surface);xdg_surface_add_listener(w->xdg_surface,&xdg_surface_listener,w);w->toplevel=xdg_surface_get_toplevel(w->xdg_surface);xdg_toplevel_add_listener(w->toplevel,&top_listener,w);xdg_toplevel_set_title(w->toplevel,title?title:"Kilix Billiards");xdg_toplevel_set_app_id(w->toplevel,"com.kilix.Billiards");xdg_toplevel_set_min_size(w->toplevel,KB_GPU_MIN_WIDTH,KB_GPU_MIN_HEIGHT);xdg_toplevel_set_max_size(w->toplevel,KB_GPU_MAX_WIDTH,KB_GPU_MAX_HEIGHT);wl_surface_commit(w->surface);while(!w->configured)if(wl_display_dispatch(w->d)<0){set_error(error,error_size,"Wayland initial configure failed");goto fail;}
     w->egl_display=eglGetDisplay((EGLNativeDisplayType)w->d);EGLint major=0,minor=0;if(w->egl_display==EGL_NO_DISPLAY||!eglInitialize(w->egl_display,&major,&minor)||!eglBindAPI(EGL_OPENGL_API)){set_error(error,error_size,"EGL initialization failed");goto fail;}
     const EGLint ca[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};EGLConfig config;EGLint count=0;if(!eglChooseConfig(w->egl_display,ca,&config,1,&count)||count!=1){set_error(error,error_size,"no EGL window configuration");goto fail;}const EGLint ctx[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};w->context=eglCreateContext(w->egl_display,config,EGL_NO_CONTEXT,ctx);w->egl_window=wl_egl_window_create(w->surface,(int)w->width,(int)w->height);if(w->context==EGL_NO_CONTEXT||!w->egl_window){set_error(error,error_size,"EGL context or native window creation failed");goto fail;}w->egl_surface=eglCreateWindowSurface(w->egl_display,config,(EGLNativeWindowType)w->egl_window,NULL);if(w->egl_surface==EGL_NO_SURFACE||!eglMakeCurrent(w->egl_display,w->egl_surface,w->egl_surface,w->context)){set_error(error,error_size,"EGL window surface failed");goto fail;}w->swap_interval=eglSwapInterval(w->egl_display,1)==EGL_TRUE;*out=w;return true;
-fail:kb_gpu_window_destroy(w);return false;
+fail:set_failure(failure,KB_GPU_FAILURE_PLATFORM_CREATE,(int32_t)eglGetError(),error&&error_size?error:"platform create failed");kb_gpu_window_destroy(w);return false;
 }
+bool kb_gpu_window_create(uint32_t width,uint32_t height,const char*title,kb_gpu_window**out,char*error,uint32_t error_size)
+{return kb_gpu_window_create_diagnostic(width,height,title,out,error,error_size,NULL);}
 
 void kb_gpu_window_destroy(kb_gpu_window*w)
 {if(!w)return;if(w->frame_callback)wl_callback_destroy(w->frame_callback);if(w->egl_display!=EGL_NO_DISPLAY)eglMakeCurrent(w->egl_display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);if(w->egl_surface!=EGL_NO_SURFACE)eglDestroySurface(w->egl_display,w->egl_surface);if(w->context!=EGL_NO_CONTEXT)eglDestroyContext(w->egl_display,w->context);if(w->egl_display!=EGL_NO_DISPLAY)eglTerminate(w->egl_display);if(w->egl_window)wl_egl_window_destroy(w->egl_window);xkb_state_unref(w->xkb_state);xkb_keymap_unref(w->xkb_keymap);xkb_context_unref(w->xkb_context);pointer_destroy(w->pointer);if(w->keyboard)wl_keyboard_destroy(w->keyboard);if(w->seat)wl_seat_destroy(w->seat);if(w->toplevel)xdg_toplevel_destroy(w->toplevel);if(w->xdg_surface)xdg_surface_destroy(w->xdg_surface);if(w->surface)wl_surface_destroy(w->surface);if(w->wm)xdg_wm_base_destroy(w->wm);if(w->compositor)wl_compositor_destroy(w->compositor);if(w->registry)wl_registry_destroy(w->registry);if(w->d)wl_display_disconnect(w->d);free(w);}
@@ -144,4 +150,8 @@ bool kb_gpu_window_request_frame(kb_gpu_window*w){if(!kb_gpu_window_renderable(w
 kb_gpu_present_mode kb_gpu_window_present_mode(const kb_gpu_window*w){return kb_gpu_present_mode_select(w&&w->swap_interval);}
 uint32_t kb_gpu_window_width(const kb_gpu_window*w){return w?w->width:0;}
 uint32_t kb_gpu_window_height(const kb_gpu_window*w){return w?w->height:0;}
-bool kb_gpu_window_swap(kb_gpu_window*w){return w&&eglSwapBuffers(w->egl_display,w->egl_surface)==EGL_TRUE;}
+bool kb_gpu_window_swap_diagnostic(kb_gpu_window*w,kb_gpu_failure*failure)
+{set_failure(failure,KB_GPU_FAILURE_NONE,0,NULL);if(!w){set_failure(failure,KB_GPU_FAILURE_SWAP,EINVAL,"invalid GPU window");return false;}if(eglSwapBuffers(w->egl_display,w->egl_surface)==EGL_TRUE){w->failure=(kb_gpu_failure){0};return true;}set_failure(&w->failure,KB_GPU_FAILURE_SWAP,(int32_t)eglGetError(),"eglSwapBuffers failed");if(failure)*failure=w->failure;return false;}
+bool kb_gpu_window_swap(kb_gpu_window*w){return kb_gpu_window_swap_diagnostic(w,NULL);}
+kb_gpu_failure kb_gpu_window_get_failure(const kb_gpu_window*w)
+{return w?w->failure:(kb_gpu_failure){0};}

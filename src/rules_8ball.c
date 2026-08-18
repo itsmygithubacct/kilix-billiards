@@ -1,4 +1,5 @@
 #include "kb_match.h"
+#include "kb_content.h"
 
 #include <math.h>
 #include <string.h>
@@ -48,13 +49,13 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
     if (j->solver_exhausted || j->invalid_state) foul = KB_FOUL_INVALID_AUTHORITY;
     else if (j->cue_scratch || (pocketed & 1u) != 0) foul = KB_FOUL_SCRATCH;
     else if (j->first_object == UINT8_MAX) foul = KB_FOUL_NO_CONTACT;
-    else if (!j->is_break && m->group[j->shooter] == KB_GROUP_OPEN &&
+    else if (KB_RULES_V1_OPEN_TABLE_EIGHT_WRONG_FIRST && !j->is_break && m->group[j->shooter] == KB_GROUP_OPEN &&
              j->first_object == 8) foul = KB_FOUL_WRONG_FIRST_BALL;
     else if (j->is_break && (pocketed & UINT16_C(0xfffe)) == 0) {
         unsigned object_rails = 0;
         for (uint8_t id = 1; id < KB_BALL_COUNT; ++id)
             if ((object_rail_mask & (UINT16_C(1) << id)) != 0) ++object_rails;
-        if (object_rails < 4) foul = KB_FOUL_ILLEGAL_BREAK;
+        if (object_rails < KB_RULES_V1_MINIMUM_BREAK_OBJECT_RAILS) foul = KB_FOUL_ILLEGAL_BREAK;
     }
     else if (!j->is_break && m->group[j->shooter] != KB_GROUP_OPEN &&
              !group_cleared(m->pocketed_mask, m->group[j->shooter]) &&
@@ -65,7 +66,7 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
     else if (!j->rail_or_pocket_after_contact) foul = KB_FOUL_NO_RAIL_OR_POCKET;
     out->foul = foul;
     out->legal = foul == KB_FOUL_NONE;
-    out->ball_in_hand = !out->legal;
+    out->ball_in_hand = KB_RULES_V1_FOUL_BALL_IN_HAND && !out->legal;
     if (eight) {
         const bool cleared = m->group[j->shooter] != KB_GROUP_OPEN &&
                              group_cleared(m->pocketed_mask, m->group[j->shooter]);
@@ -74,13 +75,14 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
             if (j->events[i].kind == KB_JOURNAL_EVENT_POCKET && j->events[i].ball_a == 8 &&
                 j->events[i].ball_b_or_static == j->called_pocket) called = true;
         out->game_over = true;
-        out->winner = (out->legal && !j->is_break && cleared && called) ? j->shooter :
+        out->winner = (out->legal && !j->is_break && cleared &&
+                       (!KB_RULES_V1_CALLED_EIGHT_REQUIRED || called)) ? j->shooter :
                                                                        (uint8_t)(1u - j->shooter);
         out->continue_turn = false;
         return true;
     }
     if (out->legal && !j->is_break && m->group[j->shooter] == KB_GROUP_OPEN &&
-        pocketed_solid != pocketed_stripe)
+        (!KB_RULES_V1_MIXED_GROUP_KEEPS_OPEN || pocketed_solid != pocketed_stripe))
         out->assigned_group = pocketed_solid ? KB_GROUP_SOLIDS : KB_GROUP_STRIPES;
     if (out->legal) {
         const kb_group shooter_group = m->group[j->shooter];

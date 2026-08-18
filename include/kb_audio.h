@@ -53,6 +53,9 @@ typedef struct kb_audio_frame {
     kb_audio_event events[KB_AUDIO_FRAME_CAPACITY];
     uint8_t count;
     bool overflowed;
+    uint32_t submitted;
+    uint32_t coalesced;
+    uint32_t dropped;
 } kb_audio_frame;
 
 const char *kb_audio_cue_name(kb_audio_cue cue);

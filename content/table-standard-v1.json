@@ -1,6 +1,7 @@
 {
-  "schema": "kilix-billiards-table",
+  "schema": "kilix-billiards-table-standard-manifest",
   "version": 1,
+  "contract": "immutable-canonical",
   "pocket_count": 6,
   "cushion_segment_count": 6,
   "cushion_jaw_count": 12,
