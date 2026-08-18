@@ -76,3 +76,10 @@ Therefore this is useful Gate B transport evidence, but it does **not** satisfy
 the 60 Hz performance/latency qualification or the input-driven DMA-BUF trace.
 Those items remain open until the host closure and game are qualified together
 at the negotiated release rate.
+
+Closing two qualification panes through Kitty removed the windows but left the
+detached host session, game, and capture process groups alive. The two exact
+test groups were terminated manually; the active acceptance window was not.
+This fails the host lifecycle/orphan portion of Gate F and must be fixed in the
+0.2.0 host/session integration before release approval. It is recorded here so
+a visually successful launch cannot obscure the teardown defect.
