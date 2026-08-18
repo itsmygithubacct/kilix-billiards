@@ -52,6 +52,22 @@ typedef struct kb_gpu_event_buffer {
     bool overflow_pending;
 } kb_gpu_event_buffer;
 
+/* Protocol-rate keyboard repetition, separated from Wayland I/O so timing and
+ * focus/release behavior are identical and directly testable. */
+typedef struct kb_gpu_repeat_state {
+    kb_gpu_key key;
+    uint64_t next_ns,interval_ns;
+    int32_t rate_hz,delay_ms;
+    bool active;
+} kb_gpu_repeat_state;
+void kb_gpu_repeat_configure(kb_gpu_repeat_state *state,int32_t rate_hz,
+                             int32_t delay_ms);
+void kb_gpu_repeat_key(kb_gpu_repeat_state *state,kb_gpu_key key,bool pressed,
+                       bool repeatable,uint64_t now_ns);
+bool kb_gpu_repeat_next(kb_gpu_repeat_state *state,uint64_t now_ns,
+                        kb_gpu_event *event);
+void kb_gpu_repeat_cancel(kb_gpu_repeat_state *state);
+
 static inline void kb_gpu_event_buffer_reset(kb_gpu_event_buffer *buffer)
 {if(buffer)*buffer=(kb_gpu_event_buffer){0};}
 static inline bool kb_gpu_event_buffer_push(kb_gpu_event_buffer *buffer,

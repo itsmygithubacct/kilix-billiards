@@ -69,10 +69,30 @@ static void pointer_payload_and_order(void)
     assert(!kb_gpu_event_buffer_pop(&buffer,&event));
 }
 
+static void keyboard_repeat(void)
+{
+    kb_gpu_repeat_state repeat={0};kb_gpu_event event;
+    kb_gpu_repeat_configure(&repeat,25,400);
+    kb_gpu_repeat_key(&repeat,KB_GPU_KEY_A,true,true,UINT64_C(1000000000));
+    assert(!kb_gpu_repeat_next(&repeat,UINT64_C(1399999999),&event));
+    assert(kb_gpu_repeat_next(&repeat,UINT64_C(1400000000),&event));
+    assert(event.kind==KB_GPU_EVENT_KEY&&event.key==KB_GPU_KEY_A&&
+           event.pressed&&event.repeat);
+    assert(!kb_gpu_repeat_next(&repeat,UINT64_C(1439999999),&event));
+    assert(kb_gpu_repeat_next(&repeat,UINT64_C(1440000000),&event));
+    kb_gpu_repeat_key(&repeat,KB_GPU_KEY_A,false,true,UINT64_C(1440000001));
+    assert(!kb_gpu_repeat_next(&repeat,UINT64_MAX,&event));
+    kb_gpu_repeat_key(&repeat,KB_GPU_KEY_ESCAPE,true,false,0);
+    assert(!repeat.active);
+    kb_gpu_repeat_configure(&repeat,0,400);
+    kb_gpu_repeat_key(&repeat,KB_GPU_KEY_D,true,true,0);assert(!repeat.active);
+}
+
 int main(void)
 {
     dimensions();
     queue_order_and_overflow();
     pointer_payload_and_order();
+    keyboard_repeat();
     return 0;
 }

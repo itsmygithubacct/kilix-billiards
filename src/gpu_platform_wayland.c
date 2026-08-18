@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include <wayland-egl.h>
@@ -21,6 +22,7 @@ struct kb_gpu_window {
     struct wl_egl_window*egl_window;EGLDisplay egl_display;EGLContext context;EGLSurface egl_surface;
     struct xkb_context*xkb_context;struct xkb_keymap*xkb_keymap;struct xkb_state*xkb_state;
     kb_gpu_event_buffer event_buffer;uint32_t width,height,pointer_buttons;
+    kb_gpu_repeat_state repeat;
     double pointer_x,pointer_y,axis_x,axis_y;int32_t axis_x120,axis_y120;
     bool configured,close,pointer_inside,axis_pending;
 };
@@ -28,10 +30,11 @@ struct kb_gpu_window {
 static void set_error(char*out,uint32_t size,const char*message){if(out&&size)(void)snprintf(out,size,"%s",message);}
 
 static void push_event(kb_gpu_window*w,kb_gpu_event e){(void)kb_gpu_event_buffer_push(&w->event_buffer,e);}
+static uint64_t monotonic_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;return(uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static void reset_key_state(kb_gpu_window*w){if(!w->xkb_keymap)return;struct xkb_state*next=xkb_state_new(w->xkb_keymap);if(next){xkb_state_unref(w->xkb_state);w->xkb_state=next;}}
 static void pointer_release_all(kb_gpu_window*w);
 static void focus_event(kb_gpu_window*w,bool focused)
-{bool discarded=w->event_buffer.read_at!=w->event_buffer.write_at||w->event_buffer.overflow_pending;reset_key_state(w);kb_gpu_event_buffer_reset(&w->event_buffer);if(discarded)push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_OVERFLOW});if(!focused){pointer_release_all(w);w->axis_pending=false;w->axis_x=w->axis_y=0;w->axis_x120=w->axis_y120=0;}push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_FOCUS,.focused=focused});}
+{bool discarded=w->event_buffer.read_at!=w->event_buffer.write_at||w->event_buffer.overflow_pending;reset_key_state(w);kb_gpu_repeat_cancel(&w->repeat);kb_gpu_event_buffer_reset(&w->event_buffer);if(discarded)push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_OVERFLOW});if(!focused){pointer_release_all(w);w->axis_pending=false;w->axis_x=w->axis_y=0;w->axis_x120=w->axis_y120=0;}push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_FOCUS,.focused=focused});}
 
 enum { POINTER_LEFT_CODE=0x110,POINTER_RIGHT_CODE=0x111,
        POINTER_LEFT_MASK=1,POINTER_RIGHT_MASK=2 };
@@ -82,10 +85,10 @@ static void keyboard_keymap(void*data,struct wl_keyboard*k,uint32_t format,int32
 static void keyboard_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*s,struct wl_array*keys){kb_gpu_window*w=d;(void)k;(void)serial;(void)s;(void)keys;focus_event(w,true);}
 static void keyboard_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*s){kb_gpu_window*w=d;(void)k;(void)serial;(void)s;focus_event(w,false);}
 static void keyboard_key(void*data,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state)
-{kb_gpu_window*w=data;(void)k;(void)serial;(void)time;if(!w->xkb_state)return;xkb_keysym_t sym=xkb_state_key_get_one_sym(w->xkb_state,key+8u);kb_gpu_key translated=translate(sym);if(translated!=KB_GPU_KEY_NONE)push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_KEY,.key=translated,.pressed=state==WL_KEYBOARD_KEY_STATE_PRESSED,.repeat=false});}
+{kb_gpu_window*w=data;(void)k;(void)serial;(void)time;if(!w->xkb_state)return;xkb_keycode_t code=key+8u;xkb_keysym_t sym=xkb_state_key_get_one_sym(w->xkb_state,code);kb_gpu_key translated=translate(sym);if(translated!=KB_GPU_KEY_NONE){bool pressed=state==WL_KEYBOARD_KEY_STATE_PRESSED;push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_KEY,.key=translated,.pressed=pressed,.repeat=false});kb_gpu_repeat_key(&w->repeat,translated,pressed,w->xkb_keymap&&xkb_keymap_key_repeats(w->xkb_keymap,code),monotonic_ns());}}
 static void keyboard_modifiers(void*data,struct wl_keyboard*k,uint32_t serial,uint32_t depressed,uint32_t latched,uint32_t locked,uint32_t group)
 {kb_gpu_window*w=data;(void)k;(void)serial;if(w->xkb_state)xkb_state_update_mask(w->xkb_state,depressed,latched,locked,0,0,group);}
-static void keyboard_repeat(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)d;(void)k;(void)rate;(void)delay;}
+static void keyboard_repeat(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)k;kb_gpu_repeat_configure(&((kb_gpu_window*)d)->repeat,rate,delay);}
 static const struct wl_keyboard_listener keyboard_listener={keyboard_keymap,keyboard_enter,keyboard_leave,keyboard_key,keyboard_modifiers,keyboard_repeat};
 
 static void seat_capabilities(void*data,struct wl_seat*seat,uint32_t caps)
@@ -126,7 +129,7 @@ void kb_gpu_window_destroy(kb_gpu_window*w)
 {if(!w)return;if(w->egl_display!=EGL_NO_DISPLAY)eglMakeCurrent(w->egl_display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);if(w->egl_surface!=EGL_NO_SURFACE)eglDestroySurface(w->egl_display,w->egl_surface);if(w->context!=EGL_NO_CONTEXT)eglDestroyContext(w->egl_display,w->context);if(w->egl_display!=EGL_NO_DISPLAY)eglTerminate(w->egl_display);if(w->egl_window)wl_egl_window_destroy(w->egl_window);xkb_state_unref(w->xkb_state);xkb_keymap_unref(w->xkb_keymap);xkb_context_unref(w->xkb_context);pointer_destroy(w->pointer);if(w->keyboard)wl_keyboard_destroy(w->keyboard);if(w->seat)wl_seat_destroy(w->seat);if(w->toplevel)xdg_toplevel_destroy(w->toplevel);if(w->xdg_surface)xdg_surface_destroy(w->xdg_surface);if(w->surface)wl_surface_destroy(w->surface);if(w->wm)xdg_wm_base_destroy(w->wm);if(w->compositor)wl_compositor_destroy(w->compositor);if(w->registry)wl_registry_destroy(w->registry);if(w->d)wl_display_disconnect(w->d);free(w);}
 
 bool kb_gpu_window_dispatch(kb_gpu_window*w,int timeout_ms)
-{if(!w||!w->d)return false;if(wl_display_dispatch_pending(w->d)<0)return false;short events=POLLIN;if(wl_display_flush(w->d)<0){if(errno!=EAGAIN)return false;events=(short)(events|POLLOUT);}struct pollfd p={wl_display_get_fd(w->d),events,0};int ready;do{ready=poll(&p,1,timeout_ms);}while(ready<0&&errno==EINTR);if(ready<0)return false;if(ready==0)return true;if(p.revents&(POLLERR|POLLHUP|POLLNVAL))return false;if((p.revents&POLLOUT)&&wl_display_flush(w->d)<0&&errno!=EAGAIN)return false;if(p.revents&POLLIN)return wl_display_dispatch(w->d)>=0;return true;}
+{kb_gpu_event repeated;if(!w||!w->d)return false;if(wl_display_dispatch_pending(w->d)<0)return false;if(kb_gpu_repeat_next(&w->repeat,monotonic_ns(),&repeated))push_event(w,repeated);short events=POLLIN;if(wl_display_flush(w->d)<0){if(errno!=EAGAIN)return false;events=(short)(events|POLLOUT);}struct pollfd p={wl_display_get_fd(w->d),events,0};int ready;do{ready=poll(&p,1,timeout_ms);}while(ready<0&&errno==EINTR);if(ready<0)return false;if(ready==0)return true;if(p.revents&(POLLERR|POLLHUP|POLLNVAL))return false;if((p.revents&POLLOUT)&&wl_display_flush(w->d)<0&&errno!=EAGAIN)return false;if(p.revents&POLLIN)return wl_display_dispatch(w->d)>=0;return true;}
 bool kb_gpu_window_next_event(kb_gpu_window*w,kb_gpu_event*event){return w&&kb_gpu_event_buffer_pop(&w->event_buffer,event);}
 bool kb_gpu_window_should_close(const kb_gpu_window*w){return !w||w->close;}
 uint32_t kb_gpu_window_width(const kb_gpu_window*w){return w?w->width:0;}
