@@ -29,7 +29,7 @@ EGL context, dispatches, swaps, and destroys it. It reports an explicit skip
 when no compositor was provided, so a headless CI pass cannot be mistaken for
 native lifecycle evidence.
 
-`tests/test_performance.c` emits raw monotonic-clock measurements and enforces
+`tests/test_performance.c` emits raw thread-CPU measurements and enforces
 the implementation budgets on the machine executing the optimized test build:
 
 - ordinary physics tick p95 below 1 ms;
@@ -41,6 +41,14 @@ the implementation budgets on the machine executing the optimized test build:
 Retain the complete test log with the candidate revision, compiler flags, CPU,
 OS, backend, renderer/driver, and resolution. A single successful developer
 machine run is evidence, not a portable performance guarantee.
+
+`tests/test_property.c` is the release authority campaign. It executes 10,000
+deterministic seeded, validated shot commands through two independently
+initialized worlds and requires matching final fieldwise authority hashes. On
+every tick it rejects non-finite or out-of-bounds state, overlap beyond the
+documented solver tolerance, kinetic-energy increase, solver exhaustion, and
+failure to sleep within the shot bound. The reviewed candidate result at
+`a916587` is `property commands=10000 hash=2be5e550c9883237 status=ok`.
 
 ## External qualification still required
 
@@ -83,3 +91,12 @@ test groups were terminated manually; the active acceptance window was not.
 This fails the host lifecycle/orphan portion of Gate F and must be fixed in the
 0.2.0 host/session integration before release approval. It is recorded here so
 a visually successful launch cannot obscure the teardown defect.
+
+A later isolated-host reproduction on 2026-08-18 kept the native game and
+capture helper alive but delivered exactly one initial black frame to the
+Kilix pane; no subsequent content-ready frame arrived. The same candidate was
+visible and playable through the independent scalar terminal path. Native GPU
+mode therefore remains unqualified and must not be selected for the 0.2.0
+release until the host capture/content-readiness regression is corrected and
+the input-driven scene is visibly requalified. Repository EGL/Mesa tests do not
+supersede this failed end-to-end evidence.
