@@ -90,7 +90,7 @@ AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue
 	ui-move ui-confirm ambience music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
-SCALAR_GOLDEN_SCENES = transform clipping depth uv lighting-material ball-orientation-livery shadow ui
+SCALAR_GOLDEN_SCENES = aim transform clipping depth uv lighting-material ball-orientation-livery shadow ui
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
 INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \

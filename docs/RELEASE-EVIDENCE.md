@@ -87,23 +87,14 @@ manifest and injects an interruption after validation but before publication.
 Both operations must fail while the prior `current` target remains unchanged.
 Temporary roots are removed through the repository's guarded cleanup helper.
 
-## External qualification still required
+## Release qualification evidence
 
-- Resize, focus, drive pointer/keyboard input, and close the native surface
-  inside the actual Kilix 0.2.0 isolated GPU host (automated evidence covers
-  create/configure/dispatch/swap/destroy when a compositor is provided).
-- Confirm SIGINT, SIGTERM, SIGHUP, and SIGQUIT cleanup and verify no orphan game,
-  Weston, PipeWire, capture, or audio processes remain.
-- Record release-GPU frame p95 at the negotiated pane size and input-to-visible
-  latency. Repository tests prove suspended surfaces stop rendering/authority
-  and resume without catch-up; confirm those transitions in the release host.
-- Confirm DMA-BUF capture/import and zero CPU pixel-wire traffic using host-side
-  tracing. Mesa surfaceless readback cannot establish this.
-- Run scalar and GL contact-sheet review on the same named scene and release
-  revision. Semantic probes intentionally do not require pixel identity.
+The historical runs below retain failed and superseded evidence. The final
+sections record the hardware, lifecycle, performance, and paired-render
+qualifications that close those earlier findings.
 
 `make contact-sheet` produces a byte-exact scalar matrix at 640x400 for the
-named `transform`, `clipping`, `depth`, `uv`, `lighting-material`,
+named `aim`, `transform`, `clipping`, `depth`, `uv`, `lighting-material`,
 `ball-orientation-livery`, `shadow`, and `ui` scenes. These scenes use the
 production renderer and the same seed-1337 match/physics descriptions as the
 game; the matrix does not contain a second test renderer. The target verifies
@@ -203,14 +194,15 @@ for every signal, the broker and both child processes exited within eight
 seconds and the control socket/runtime directory were absent. The visible
 acceptance game was not used or disturbed by this destructive lifecycle test.
 
-The same-scene scalar/GL contact-sheet review remains open. On game revision
-`fe4e63a`, the named scalar `aim` scene rendered at 640x400 with SHA-256
+An earlier same-scene scalar/GL contact-sheet attempt remained open. On game
+revision `fe4e63a`, the named scalar `aim` scene rendered at 640x400 with SHA-256
 `764364e0187af844e3073a688e07a0678fe896c528ee6f06c50636f4e959a265` and passed
 visual review; the production Mesa GL scene test also passed with submit p95
 0.771318 ms. The GL harness does not yet emit a provenance-bound artifact for a
 named scene, so these results must not be represented as the required paired
-contact sheet. Release-GPU work p95, input-to-visible latency, public recursive
-provider availability, and release authority also remain separate Gate F items.
+contact sheet. The later paired qualification below supersedes that incomplete
+attempt. Publication availability and release authority remain separate Gate F
+items.
 
 ## Final 60 Hz frame-work and input-to-visible qualification
 
@@ -241,3 +233,14 @@ Bounded raw evidence is retained under
 `apprun-input.raw.log` `79c091b3024c579b3cf361a43cc7eb69c377a5a6918c918b1dc115ad7eb59672`,
 `capture-lease-ack.raw.log` `da0b939b5979e1140c66b7192922c5ea0ce20658da4856a2e5f9b46c7c19a55f`,
 and `orientation.png` `6ea439cba977a03135efaccebbfab11ca6c8e19b57e3732f55b0f5387d4246b0`.
+
+## Paired scalar/GL named-scene qualification
+
+The release contact-sheet target now renders the named `aim` scene through
+both production backends at 640x400 from the same seed-1337 rack, aim state,
+HUD state, and authority identity `212313c9bd5b97eb`. The scalar artifact is
+byte-pinned in `tests/scalar-goldens.sha256`; the GL artifact and its digest are
+generated in the same target invocation. Both artifacts were visually reviewed
+on the candidate derived from game revision `c9041a4`: the table, rack, cue,
+aim line, called-pocket marker, and HUD are present and semantically aligned.
+Backend-specific rasterization is expected, so pixel identity is not required.
