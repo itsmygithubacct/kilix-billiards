@@ -87,7 +87,7 @@ INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
 AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
 AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue-hard \
 	ball-contact-soft ball-contact-medium ball-contact-hard cushion-soft cushion-medium cushion-hard scratch turn loss \
-	ui-move ui-confirm ambience music
+	ui-move ui-confirm ambience music ui-back title-music match-music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
 SCALAR_GOLDEN_SCENES = aim transform clipping depth uv lighting-material ball-orientation-livery shadow ui

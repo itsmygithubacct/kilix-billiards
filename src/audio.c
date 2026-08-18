@@ -6,7 +6,7 @@
 static const uint32_t durations[KB_AUDIO_CUE_COUNT] = {
     7200u,2400u,3600u,9600u,12000u,24000u,
     1800u,2400u,3600u,1800u,2400u,3200u,2400u,3600u,4800u,12000u,7200u,
-    24000u,1200u,2400u,48000u,48000u
+    24000u,1200u,2400u,48000u,48000u,2400u,48000u,48000u
 };
 
 const char *kb_audio_cue_name(kb_audio_cue cue) {
@@ -14,7 +14,8 @@ const char *kb_audio_cue_name(kb_audio_cue cue) {
         "break","ball-contact","cushion","pocket","foul","win",
         "cue-soft","cue-medium","cue-hard","ball-contact-soft",
         "ball-contact-medium","ball-contact-hard","cushion-soft","cushion-medium","cushion-hard","scratch",
-        "turn","loss","ui-move","ui-confirm","ambience","music"
+        "turn","loss","ui-move","ui-confirm","ambience","music",
+        "ui-back","title-music","match-music"
     };
     return cue < KB_AUDIO_CUE_COUNT ? names[cue] : "invalid";
 }
@@ -93,6 +94,8 @@ bool kb_audio_synthesize(kb_audio_cue cue, uint8_t volume, int16_t *out,
             sample=triangle(advance(&p1,660u))/3;envelope=(envelope*envelope)/32767;break;
         case KB_AUDIO_CUE_UI_CONFIRM:
             sample=(triangle(advance(&p1,523u))+triangle(advance(&p2,784u)))/3;break;
+        case KB_AUDIO_CUE_UI_BACK:
+            sample=(triangle(advance(&p1,392u))+triangle(advance(&p2,262u)))/3;break;
         case KB_AUDIO_CUE_AMBIENCE:
             sample=((int32_t)(noise>>16)-32768)/16+triangle(advance(&p1,55u))/24;
             envelope=32767;break;
@@ -101,6 +104,18 @@ bool kb_audio_synthesize(kb_audio_cue cue, uint8_t volume, int16_t *out,
             sample=(triangle(advance(&p1,notes[(i*8u)/count]))*2+
                     triangle(advance(&p2,notes[(i*8u)/count]*2u)))/8;
             envelope=28672;break;
+        }
+        case KB_AUDIO_CUE_TITLE_MUSIC: {
+            static const uint16_t notes[]={196u,247u,294u,392u,330u,294u,247u,220u};
+            uint16_t note=notes[(i*8u)/count];
+            sample=(triangle(advance(&p1,note))*2+triangle(advance(&p2,note*2u)))/8;
+            envelope=28672;break;
+        }
+        case KB_AUDIO_CUE_MATCH_MUSIC: {
+            static const uint16_t notes[]={110u,147u,165u,147u,123u,165u,196u,165u};
+            uint16_t note=notes[(i*8u)/count];
+            sample=(triangle(advance(&p1,note))*2+triangle(advance(&p2,note*3u/2u)))/9;
+            envelope=27648;break;
         }
         default: return false;
         }

@@ -24,3 +24,6 @@ ui-move=1200
 ui-confirm=2400
 ambience=48000
 music=48000
+ui-back=2400
+title-music=48000
+match-music=48000

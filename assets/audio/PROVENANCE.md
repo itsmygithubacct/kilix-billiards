@@ -6,7 +6,9 @@ model output are used.
 
 The public cue set covers soft, medium, and hard cue strikes, ball contacts,
 and cushion contacts, plus break, pocket, scratch, foul, turn, win, loss,
-UI-move, UI-confirm, room ambience, and menu music semantics. Each cue is
+UI-move, UI-confirm, UI-back, room ambience, legacy music, and distinct title
+and match music semantics. Existing cue IDs and the legacy `music` asset remain
+stable for migration compatibility. Each cue is
 produced deterministically as 48 kHz mono signed PCM16 from integer triangle
 oscillators and fixed-seed xorshift32 noise. `kb_audio_write_wav` emits
 canonical RIFF/WAVE files when a platform audio backend or release pack needs

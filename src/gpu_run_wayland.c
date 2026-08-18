@@ -87,7 +87,8 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
  {kilix_game_audio_options options;kilix_game_audio_options_init(&options);options.mixer.output_channels=2u;options.cue_count=KB_AUDIO_CUE_COUNT;
   if(kb_data_root(data_root,sizeof data_root))options.data.local_root=data_root;
   options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";
-  options.cues=kb_audio_runtime_cues;options.cue_spec_count=kb_audio_runtime_cue_count;options.require_mixer=false;
+  options.cues=kb_audio_runtime_cues;options.cue_spec_count=kb_audio_runtime_cue_count;
+  options.scenes=kb_audio_runtime_scenes;options.scene_count=kb_audio_runtime_scene_count;options.require_mixer=false;
   audio_ready=kilix_game_audio_init(&audio,&options,error,sizeof error);}
  if(!audio_ready){fprintf(stderr,"audio unavailable: %s\n",error[0]?error:"initialization failed");(void)kb_notice_post(&notices.notice,KB_NOTICE_AUDIO_UNAVAILABLE,8000,false);}
  kb_audio_frame_reset(&audio_frame);gpu_audio_settings(&audio,audio_ready,&settings);notices.audio=kb_audio_runtime_get_diagnostics();kb_audio_runtime_start_beds(&audio,audio_ready);gpu_check_audio(&notices,audio_ready);
@@ -103,11 +104,11 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
    if(!ev.pressed){if(ev.key==KB_GPU_KEY_F)kb_controller_set_aim_fine(&controller,false);if(ev.key==KB_GPU_KEY_SPACE&&kb_controller_space(&controller,&match,false)==KB_CONTROLLER_FIRE){kb_shot_command_v1 cmd;bool is_break=match.shot_number==0;if(kb_shot_from_ui(aim,power,spin_x,spin_y,elevation,12000,&cmd)&&kb_game_apply_called_shot(&world,&match,&cmd,called)){shot=true;if(!overhead)kb_camera_set_mode(&camera,KB_CAMERA_MOTION);kb_audio_runtime_add_strike(&audio_frame,&world,is_break);gpu_flush(&audio,audio_ready,&audio_frame,&notices);}}continue;}
    ui_command=gpu_ui_command(ev.key);
    if(ui_command==KB_UI_COMMAND_QUIT){status=0;goto done;}
-   if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&controller);gpu_queue(&audio_frame,KB_AUDIO_CUE_UI_CONFIRM,900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
+   if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){bool closing=controller.settings;(void)kb_controller_toggle_settings(&controller);gpu_queue(&audio_frame,kb_audio_runtime_toggle_cue(closing),900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
    if(controller.settings){bool changed=false;if(ev.key==KB_GPU_KEY_UP)changed=kb_controller_settings_input(&controller,&settings,-1,0,false);else if(ev.key==KB_GPU_KEY_DOWN)changed=kb_controller_settings_input(&controller,&settings,1,0,false);else if(ev.key==KB_GPU_KEY_LEFT)changed=kb_controller_settings_input(&controller,&settings,0,-1,false);else if(ev.key==KB_GPU_KEY_RIGHT)changed=kb_controller_settings_input(&controller,&settings,0,1,false);else if(ev.key==KB_GPU_KEY_ENTER)changed=kb_controller_settings_input(&controller,&settings,0,0,true);if(changed){show_guide=settings.show_aim_guide;kb_camera_set_reduced_motion(&camera,settings.reduced_motion);gpu_audio_settings(&audio,audio_ready,&settings);(void)gpu_save_settings(&settings_store,settings_store_ready,&settings,&notices,&settings_save_blocked);gpu_queue(&audio_frame,ev.key==KB_GPU_KEY_ENTER?KB_AUDIO_CUE_UI_CONFIRM:KB_AUDIO_CUE_UI_MOVE,850);gpu_flush(&audio,audio_ready,&audio_frame,&notices);}continue;}
-   if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&controller);gpu_queue(&audio_frame,KB_AUDIO_CUE_UI_CONFIRM,900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
+   if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){bool closing=controller.help;(void)kb_controller_toggle_help(&controller);gpu_queue(&audio_frame,kb_audio_runtime_toggle_cue(closing),900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
    if(controller.help)continue;
-   if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){(void)kb_controller_toggle_pause(&controller,&match);gpu_queue(&audio_frame,KB_AUDIO_CUE_UI_CONFIRM,900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
+   if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){bool closing=match.phase==KB_PHASE_PAUSED;(void)kb_controller_toggle_pause(&controller,&match);gpu_queue(&audio_frame,kb_audio_runtime_toggle_cue(closing),900);gpu_flush(&audio,audio_ready,&audio_frame,&notices);continue;}
    if(match.phase==KB_PHASE_PAUSED)continue;
    if(ev.key==KB_GPU_KEY_Q)continue;
    if(ev.key==KB_GPU_KEY_TAB||ev.key==KB_GPU_KEY_O){overhead=!overhead;

@@ -73,6 +73,13 @@ transactional CLI parsing. `tests/test_scenarios.c` loads nine versioned,
 human-readable fixtures that pin physics identity, command, journal/resolution
 semantics, qualitative outcomes, and reviewed final authority hashes.
 
+`make check-audio` regenerates every 48 kHz PCM16 cue and compares its bytes
+with the shipped assets. The semantic bank preserves the original cue IDs and
+adds UI-back plus distinct title and match music at the enum tail. Both runtime
+backends use the same open/close cue selector, music-scene table, bus routing,
+coalescing, and saturating failure diagnostics; the audio runtime test exercises
+the title-to-match scene transition through the production mixer contract.
+
 ## Isolated package lifecycle
 
 `make test-package-lifecycle` qualifies update and rollback without reading or

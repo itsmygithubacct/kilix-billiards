@@ -8,6 +8,8 @@
 int main(void) {
     int16_t a[KB_AUDIO_MAX_SAMPLES], b[KB_AUDIO_MAX_SAMPLES];
     size_t i, na = 0, nb = 0;
+    assert(KB_AUDIO_CUE_MUSIC==21&&KB_AUDIO_CUE_UI_BACK==22&&
+           KB_AUDIO_CUE_TITLE_MUSIC==23&&KB_AUDIO_CUE_MATCH_MUSIC==24);
     for (i = 0; i < KB_AUDIO_CUE_COUNT; ++i) {
         FILE *f;
         unsigned char header[44];
@@ -30,6 +32,9 @@ int main(void) {
                                 KB_AUDIO_MAX_SAMPLES, &na));
     assert(!kb_audio_synthesize(KB_AUDIO_CUE_BREAK, 101u, a,
                                 KB_AUDIO_MAX_SAMPLES, &na));
+    assert(kb_audio_synthesize(KB_AUDIO_CUE_TITLE_MUSIC,80u,a,KB_AUDIO_MAX_SAMPLES,&na));
+    assert(kb_audio_synthesize(KB_AUDIO_CUE_MATCH_MUSIC,80u,b,KB_AUDIO_MAX_SAMPLES,&nb));
+    assert(na==nb&&memcmp(a,b,na*sizeof(*a))!=0);
     assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_CUE,349u)==KB_AUDIO_CUE_CUE_SOFT);
     assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_CUE,350u)==KB_AUDIO_CUE_CUE_MEDIUM);
     assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_BALL,1199u)==KB_AUDIO_CUE_BALL_CONTACT_MEDIUM);

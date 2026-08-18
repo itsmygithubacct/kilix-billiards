@@ -32,6 +32,10 @@ typedef enum kb_audio_cue {
     KB_AUDIO_CUE_UI_CONFIRM,
     KB_AUDIO_CUE_AMBIENCE,
     KB_AUDIO_CUE_MUSIC,
+    /* Appended for save/replay and bank-index compatibility with 0.2.0 RCs. */
+    KB_AUDIO_CUE_UI_BACK,
+    KB_AUDIO_CUE_TITLE_MUSIC,
+    KB_AUDIO_CUE_MATCH_MUSIC,
     KB_AUDIO_CUE_COUNT
 } kb_audio_cue;
 
