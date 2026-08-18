@@ -13,6 +13,13 @@ table/balls/cue/HUD color and depth back, checks semantic evidence at 64x64,
 127x73, and 257x193, proves rendering leaves authority unchanged, and exercises
 frame-state and context-loss errors.
 
+The production-scene test also warms the HUD and renders 1,000 frames with
+readback disabled. It requires zero scene-owned allocations and zero texture
+create/update/destroy operations for an unchanged model; changing power must
+perform one bounded texture update without recreating resources. The reviewed
+Mesa run at `4b7d536` recorded submit p95 below 1 ms at 257x193. This is useful
+CPU submission evidence, not release-GPU frame-pacing qualification.
+
 `tests/test_render.c` renders the production scalar billiards scene at 320x200
 and 640x360. It verifies resize bounds, guarded output buffers, distinct table,
 ball, pocket, modal, and pointer landmarks, and proves presentation leaves the
@@ -53,6 +60,12 @@ every tick it rejects non-finite or out-of-bounds state, overlap beyond the
 documented solver tolerance, kinetic-energy increase, solver exhaustion, and
 failure to sleep within the shot bound. The reviewed candidate result at
 `a916587` is `property commands=10000 hash=2be5e550c9883237 status=ok`.
+
+`tests/test_fuzz_smoke.c` runs bounded deterministic mutation and truncation
+corpora through replay/save codecs, all three runtime JSON profile parsers, and
+transactional CLI parsing. `tests/test_scenarios.c` loads nine versioned,
+human-readable fixtures that pin physics identity, command, journal/resolution
+semantics, qualitative outcomes, and reviewed final authority hashes.
 
 ## External qualification still required
 
