@@ -294,6 +294,7 @@ package-portable:
 		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-portable.tar.gz)" _package
 
 package-gpu:
+	$(MAKE) -C $(KILIX_RENDER_3D_DIR) opengl
 	$(MAKE) ENABLE_GPU=1 PACKAGE_FLAVOR=gpu \
 		BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu" BIN_DIR="$(RELEASE_BIN_ROOT)/gpu" \
 		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-gpu.tar.gz)" _package
