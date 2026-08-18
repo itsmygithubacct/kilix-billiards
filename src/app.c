@@ -8,6 +8,7 @@
 #include "kb_profile.h"
 #include "kb_content.h"
 #include "kb_paths.h"
+#include "kb_render_assets.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -177,6 +178,36 @@ static int render_test(const char *directory,const char *scene_id) {
     return 0;
 }
 
+static kb_journal_event rules_event(uint8_t kind,uint8_t a,uint8_t b,uint32_t tick)
+{return (kb_journal_event){tick,0,kind,a,b};}
+
+static int rules_test(void) {
+    kb_match match;uint64_t combined=UINT64_C(1469598103934665603);
+    kb_match_init(&match,UINT64_C(7));
+    if(!kb_match_transition(&match,KB_PHASE_BREAK_AIM)||
+       !kb_match_begin_shot(&match,UINT8_MAX)||
+       !kb_match_record_event(&match,rules_event(KB_JOURNAL_EVENT_BALL_CONTACT,0,1,1))||
+       !kb_match_record_event(&match,rules_event(KB_JOURNAL_EVENT_CUSHION,1,0,2))||
+       !kb_match_finish_shot(&match)||match.last_resolution.foul!=KB_FOUL_ILLEGAL_BREAK||
+       match.phase!=KB_PHASE_BALL_IN_HAND||match.current_player!=1){
+        fputs("rules-test: illegal-break fixture failed\n",stderr);return 1;
+    }
+    combined^=kb_match_hash(&match);combined*=UINT64_C(1099511628211);
+    kb_match_init(&match,UINT64_C(7));match.phase=KB_PHASE_AIM;match.shot_number=8;
+    match.group[0]=KB_GROUP_SOLIDS;match.group[1]=KB_GROUP_STRIPES;
+    match.pocketed_mask=UINT16_C(0x00fe);
+    if(!kb_match_begin_shot(&match,3)||
+       !kb_match_record_event(&match,rules_event(KB_JOURNAL_EVENT_BALL_CONTACT,0,8,1))||
+       !kb_match_record_event(&match,rules_event(KB_JOURNAL_EVENT_POCKET,8,3,2))||
+       !kb_match_finish_shot(&match)||match.phase!=KB_PHASE_GAME_OVER||
+       !match.last_resolution.game_over||match.last_resolution.winner!=0){
+        fputs("rules-test: called-eight fixture failed\n",stderr);return 1;
+    }
+    combined^=kb_match_hash(&match);combined*=UINT64_C(1099511628211);
+    printf("rules-test fixtures=2 hash=%016" PRIx64 " status=ok\n",combined);
+    return 0;
+}
+
 static int profile_check(const char*path){kb_physics_profile p;char error[128];if(!kb_physics_profile_load(path,&p,error,sizeof error)){fprintf(stderr,"physics profile: %s\n",error);return 1;}printf("physics-profile version=%u units=SI hash=%016" PRIx64 "\n",KB_PHYSICS_PROFILE_VERSION,kb_physics_profile_hash(&p));return 0;}
 static bool parse_command(const char*s,kb_shot_command_v1*c){unsigned a,p,e;int x,y,n=0;if(!s||sscanf(s,"%u,%u,%d,%d,%u%n",&a,&p,&x,&y,&e,&n)!=5||s[n]||a>65535||p==0||p>65535||x<-32767||x>32767||y<-32767||y>32767||e>12000)return false;*c=(kb_shot_command_v1){(uint16_t)a,(uint16_t)p,(int16_t)x,(int16_t)y,(uint16_t)e};return kb_shot_command_valid(c,12000);}
 static bool fixture_seed(const char*fixture,uint64_t*seed){if(!fixture||!seed)return false;if(strcmp(fixture,"break-v1")==0)*seed=7;else if(strcmp(fixture,"rack-1337")==0)*seed=1337;else return false;return true;}
@@ -186,7 +217,7 @@ static bool content_paths(char physics[4096],char rules[4096],char table[4096])
 {return kb_data_path("content/physics-v1.json",physics,4096)&&kb_data_path("content/rules-8ball-v1.json",rules,4096)&&kb_data_path("content/table-standard-v1.json",table,4096);}
 static bool runtime_content(kb_runtime_content*out);
 static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;kb_runtime_content content;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!runtime_content(&content)){return 1;}if(!kb_game_replay_verify_content(&r,&content,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){if(failed==UINT32_MAX)fputs("verify-replay: runtime content mismatch\n",stderr);else fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " compatibility=%016" PRIx64 " status=ok\n",r.count,content.compatibility_id);return 0;}
-static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/rules-8ball-v1.json","content/table-standard-v1.json"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;size_t i;for(i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}for(i=0;i<kb_audio_runtime_cue_count;++i){FILE*f;const char*asset=kb_audio_runtime_cues[i].relative_path;if(!asset||!kb_data_path(asset,path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",asset?asset:"audio cue");return 1;}fclose(f);}if(!content_paths(physics,rules,table)||!kb_runtime_content_load_canonical(physics,rules,table,&content,error,sizeof error)){fprintf(stderr,"asset-check: invalid runtime content: %s\n",error);return 1;}printf("asset-check files=%zu physics=%016" PRIx64 " rules-manifest=%016" PRIx64 " table-manifest=%016" PRIx64 " compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0]+kb_audio_runtime_cue_count,kb_physics_profile_hash(&content.physics),content.rules_id,content.table_id,content.compatibility_id);return 0;}
+static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/rules-8ball-v1.json","content/table-standard-v1.json","content/render-assets-v1.json","assets/graphics/PROVENANCE.md"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;size_t i;for(i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}if(!kb_data_path("content/render-assets-v1.json",path,sizeof path)||!kb_render_assets_v1_load(path)){fputs("asset-check: invalid render asset manifest\n",stderr);return 1;}for(i=0;i<kb_audio_runtime_cue_count;++i){FILE*f;const char*asset=kb_audio_runtime_cues[i].relative_path;if(!asset||!kb_data_path(asset,path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",asset?asset:"audio cue");return 1;}fclose(f);}if(!content_paths(physics,rules,table)||!kb_runtime_content_load_canonical(physics,rules,table,&content,error,sizeof error)){fprintf(stderr,"asset-check: invalid runtime content: %s\n",error);return 1;}printf("asset-check files=%zu physics=%016" PRIx64 " rules-manifest=%016" PRIx64 " table-manifest=%016" PRIx64 " compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0]+kb_audio_runtime_cue_count,kb_physics_profile_hash(&content.physics),content.rules_id,content.table_id,content.compatibility_id);return 0;}
 
 static bool runtime_content(kb_runtime_content*out)
 {char physics[4096],rules[4096],table[4096],error[128]={0};if(content_paths(physics,rules,table)&&kb_runtime_content_load_canonical(physics,rules,table,out,error,sizeof error))return true;fprintf(stderr,"startup: invalid runtime content: %s\n",error);return false;}
@@ -196,7 +227,7 @@ int kb_app_run(const kb_options *options) {
     switch(options->mode) {
     case KB_RUN_SELFTEST: return run_selftest(options->seed,options->shots);
     case KB_RUN_RENDER_TEST:return render_test(options->output_path,options->scene_id);
-    case KB_RUN_RULES_TEST: return run_selftest(UINT64_C(8),8);
+    case KB_RUN_RULES_TEST: return rules_test();
     case KB_RUN_PROFILE_CHECK:return profile_check(options->input_path);
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);

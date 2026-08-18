@@ -68,7 +68,7 @@ TEST_RULES_NAMES = test_rules test_scenarios
 TEST_REPLAY_NAMES = test_replay_verify
 TEST_PROPERTY_NAMES = test_property
 TEST_FUZZ_NAMES = test_fuzz_smoke
-TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render
+TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render test_render_assets
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
 DOC_FILES = README.md docs/CONTENT.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
@@ -90,10 +90,12 @@ CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
 INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \
+	$(patsubst /%,%,$(gamesdatadir))/content/render-assets-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/rules-8ball-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
+	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/PROVENANCE.md \
 	$(addprefix $(patsubst /%,%,$(gamesdatadir))/assets/audio/,$(notdir $(AUDIO_ASSETS))) \
 	$(addprefix $(patsubst /%,%,$(docdir))/,$(notdir $(DOC_FILES))) \
 	$(patsubst /%,%,$(docdir))/LICENSE \
@@ -178,6 +180,7 @@ test-assets: check-audio $(BIN)
 
 test: test-fast test-physics test-rules test-replay test-fuzz test-render test-platform $(BIN)
 	$(BIN) --selftest 1337 10
+	$(BIN) --rules-test
 	@if $(BIN) --selftest 1 0 >/dev/null 2>&1; then exit 1; fi
 
 test-clang:
@@ -197,13 +200,15 @@ sanitize:
 
 install: $(BIN) $(AUDIO_ASSETS)
 	$(INSTALL) -d "$(DESTDIR)$(bindir)" "$(DESTDIR)$(gamesdatadir)/content" \
-		"$(DESTDIR)$(gamesdatadir)/assets/audio" "$(DESTDIR)$(docdir)" \
+		"$(DESTDIR)$(gamesdatadir)/assets/audio" "$(DESTDIR)$(gamesdatadir)/assets/graphics" "$(DESTDIR)$(docdir)" \
 		"$(DESTDIR)$(mandir)/man6"
 	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
 	$(INSTALL) -m 0644 content/audio-cues.txt content/rules-8ball-v1.json \
 		content/table-standard-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 content/physics-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 content/render-assets-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
+	$(INSTALL) -m 0644 assets/graphics/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/graphics/"
 	$(INSTALL) -m 0644 $(AUDIO_ASSETS) "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 $(DOC_FILES) LICENSE "$(DESTDIR)$(docdir)/"
 	$(INSTALL) -m 0644 docs/kilix-billiards.6 "$(DESTDIR)$(mandir)/man6/"
@@ -213,6 +218,7 @@ uninstall:
 	tools/safe-uninstall.sh "$(DESTDIR)" "$(INSTALL_MANIFEST_REL)"
 	@rmdir "$(DESTDIR)$(gamesdatadir)/content" \
 		"$(DESTDIR)$(gamesdatadir)/assets/audio" \
+		"$(DESTDIR)$(gamesdatadir)/assets/graphics" \
 		"$(DESTDIR)$(gamesdatadir)/assets" "$(DESTDIR)$(gamesdatadir)" \
 		"$(DESTDIR)$(docdir)" 2>/dev/null || :
 
@@ -223,6 +229,8 @@ test-install: all
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/rules-8ball-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/table-standard-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v1.json"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/render-assets-v1.json"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/graphics/PROVENANCE.md"
 	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
 	@set -eu; for name in $(AUDIO_NAMES); do \
 		test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/audio/$$name.wav"; \
