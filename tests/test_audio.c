@@ -30,5 +30,39 @@ int main(void) {
                                 KB_AUDIO_MAX_SAMPLES, &na));
     assert(!kb_audio_synthesize(KB_AUDIO_CUE_BREAK, 101u, a,
                                 KB_AUDIO_MAX_SAMPLES, &na));
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_CUE,349u)==KB_AUDIO_CUE_CUE_SOFT);
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_CUE,350u)==KB_AUDIO_CUE_CUE_MEDIUM);
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_BALL,1199u)==KB_AUDIO_CUE_BALL_CONTACT_MEDIUM);
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_BALL,1200u)==KB_AUDIO_CUE_BALL_CONTACT_HARD);
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_CUSHION,0u)==KB_AUDIO_CUE_CUSHION_SOFT);
+    assert(kb_audio_impact_cue(KB_AUDIO_IMPACT_FAMILY_COUNT,1u)==KB_AUDIO_CUE_COUNT);
+    assert(kb_audio_impulse_gain(0u)==200u&&kb_audio_impulse_gain(1600u)==1000u);
+    assert(kb_audio_impulse_gain(UINT32_MAX)==1000u);
+    assert(kb_audio_world_pan(-2500,2000)==-1000);
+    assert(kb_audio_world_pan(-1000,2000)==-500);
+    assert(kb_audio_world_pan(1000,2000)==500);
+    assert(kb_audio_world_pan(2500,2000)==1000);
+    assert(kb_audio_world_pan(100,0)==0);
+    {
+        kb_audio_frame frame;
+        kb_audio_frame_reset(&frame);
+        assert(kb_audio_frame_add_impact(&frame,KB_AUDIO_IMPACT_BALL,200u,-500,2000));
+        assert(kb_audio_frame_add_impact(&frame,KB_AUDIO_IMPACT_BALL,1500u,1000,2000));
+        assert(frame.count==1u&&frame.events[0].cue==KB_AUDIO_CUE_BALL_CONTACT_HARD);
+        assert(frame.events[0].gain_milli==950u&&frame.events[0].pan_milli==500);
+        assert(kb_audio_frame_add_impact(&frame,KB_AUDIO_IMPACT_CUSHION,500u,-1000,2000));
+        assert(frame.count==2u&&frame.events[1].cue==KB_AUDIO_CUE_CUSHION_MEDIUM);
+        assert(kb_audio_frame_add_cue(&frame,KB_AUDIO_CUE_POCKET,600u,-200));
+        assert(kb_audio_frame_add_cue(&frame,KB_AUDIO_CUE_POCKET,800u,300));
+        assert(frame.count==3u&&frame.events[2].gain_milli==800u&&
+               frame.events[2].pan_milli==300);
+        assert(!kb_audio_frame_add_cue(&frame,KB_AUDIO_CUE_POCKET,1001u,0));
+        {static const kb_audio_cue fill[]={KB_AUDIO_CUE_TURN,KB_AUDIO_CUE_LOSS,
+          KB_AUDIO_CUE_UI_MOVE,KB_AUDIO_CUE_UI_CONFIRM,KB_AUDIO_CUE_AMBIENCE};
+         for(i=0;i<sizeof fill/sizeof fill[0];++i)
+            assert(kb_audio_frame_add_cue(&frame,fill[i],500u,0));}
+        assert(!kb_audio_frame_add_cue(&frame,KB_AUDIO_CUE_MUSIC,500u,0));
+        assert(frame.overflowed&&frame.count==KB_AUDIO_FRAME_CAPACITY);
+    }
     return 0;
 }

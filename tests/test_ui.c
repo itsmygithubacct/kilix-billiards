@@ -24,14 +24,14 @@ int main(void)
  assert(!kb_ui_help_rgba(NULL,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT));assert(!kb_ui_help_rgba(p,100,100));free(p);
  {size_t hn=(size_t)KB_UI_HUD_WIDTH*KB_UI_HUD_HEIGHT;uint32_t*hudp=malloc(hn*sizeof(*hudp));kb_match match;kb_ui_hud_model model;
   uint64_t open_hash,groups_hash,foul_hash,pause_hash,win_hash,practice_hash;assert(hudp);kb_match_init(&match,7);
-  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,3,false,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));open_hash=image_hash(hudp,hn);
+  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,.2,3,false,false));assert(model.elevation_percent==20);assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));open_hash=image_hash(hudp,hn);
   match.group[0]=KB_GROUP_SOLIDS;match.group[1]=KB_GROUP_STRIPES;match.pocketed_mask=UINT16_C(0x00fe);
-  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,3,false,false));assert(model.remaining[0]==0&&model.remaining[1]==7);
+  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,.2,3,false,false));assert(model.remaining[0]==0&&model.remaining[1]==7);
   assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));groups_hash=image_hash(hudp,hn);
   match.last_resolution.foul=KB_FOUL_SCRATCH;match.current_player=1;
-  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,3,true,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));foul_hash=image_hash(hudp,hn);
-  match.last_resolution.foul=KB_FOUL_NONE;assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,3,false,true));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));pause_hash=image_hash(hudp,hn);
-  match.phase=KB_PHASE_GAME_OVER;match.last_resolution.winner=1;assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,3,false,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));win_hash=image_hash(hudp,hn);
-  match.phase=KB_PHASE_AIM;assert(kb_ui_hud_from_match(&model,&match,true,.55,-.2,.4,3,false,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));practice_hash=image_hash(hudp,hn);
+  assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,.2,3,true,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));foul_hash=image_hash(hudp,hn);
+  match.last_resolution.foul=KB_FOUL_NONE;assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,.2,3,false,true));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));pause_hash=image_hash(hudp,hn);
+  match.phase=KB_PHASE_GAME_OVER;match.last_resolution.winner=1;assert(kb_ui_hud_from_match(&model,&match,false,.55,-.2,.4,.2,3,false,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));win_hash=image_hash(hudp,hn);
+  match.phase=KB_PHASE_AIM;assert(kb_ui_hud_from_match(&model,&match,true,.55,-.2,.4,.2,3,false,false));assert(kb_ui_hud_rgba(&model,hudp,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT));practice_hash=image_hash(hudp,hn);
   assert(open_hash!=groups_hash&&groups_hash!=foul_hash&&foul_hash!=pause_hash&&pause_hash!=win_hash&&win_hash!=practice_hash);free(hudp);}
  return 0;}

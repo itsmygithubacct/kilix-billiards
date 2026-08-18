@@ -5,6 +5,7 @@
 #include "kb_physics.h"
 #include "kb_render.h"
 #include "kb_profile.h"
+#include "kb_content.h"
 #include "kb_paths.h"
 
 #include <inttypes.h>
@@ -60,7 +61,8 @@ bool kb_game_apply_called_shot(kb_physics_world *world, kb_match *match,
                                const kb_shot_command_v1 *command,
                                uint8_t called_pocket) {
     double angle=(double)command->aim_turns*(2.0*KB_PI/65536.0);
-    double speed=(double)command->power*(4.8/65535.0);
+    double elevation=(double)command->elevation/12000.0;
+    double speed=(double)command->power*(4.8/65535.0)*cos(elevation*.35);
     double side=(double)command->tip_x/32767.0;
     double follow=(double)command->tip_y/32767.0;
     kb_ball *cue=&world->balls[0];
@@ -145,10 +147,12 @@ static bool parse_command(const char*s,kb_shot_command_v1*c){unsigned a,p,e;int 
 static int simulate_shot(uint64_t seed,const char*text){kb_physics_world w;kb_match m;kb_shot_command_v1 c;if(!parse_command(text,&c)){fputs("simulate-shot: invalid command\n",stderr);return 2;}if(!kb_game_begin(&w,&m,seed)||!kb_game_apply_shot(&w,&m,&c)||!kb_game_simulate_until_sleep(&w,&m,KB_PHYSICS_HZ*30u)){fputs("simulate-shot: simulation failed\n",stderr);return 1;}printf("simulate-shot seed=%" PRIu64 " ticks=%" PRIu64 " world=%016" PRIx64 " authority=%016" PRIx64 " foul=%u\n",seed,w.tick,kb_physics_hash(&w),kb_game_authority_hash(&w,&m),(unsigned)m.last_resolution.foul);return 0;}
 static bool read_bounded(const char*path,uint8_t**out,size_t*size){FILE*f;long n;uint8_t*p;if(!path||!*path||(f=fopen(path,"rb"))==NULL)return false;if(fseek(f,0,SEEK_END)||(n=ftell(f))<=0||n>65536||fseek(f,0,SEEK_SET)){fclose(f);return false;}p=malloc((size_t)n);if(!p){fclose(f);return false;}if(fread(p,1,(size_t)n,f)!=(size_t)n||ferror(f)){free(p);fclose(f);return false;}fclose(f);*out=p;*size=(size_t)n;return true;}
 static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!kb_game_replay_verify(&r,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " status=ok\n",r.count);return 0;}
-static int asset_check(void){static const char*required[]={"content/physics-v1.json","assets/audio/break.wav","assets/audio/ball-contact.wav","assets/audio/cushion.wav","assets/audio/pocket.wav","assets/audio/foul.wav","assets/audio/win.wav"};char path[4096],error[128];kb_physics_profile profile;for(size_t i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}if(!kb_data_path(required[0],path,sizeof path)||!kb_physics_profile_load(path,&profile,error,sizeof error)){fprintf(stderr,"asset-check: physics profile %s\n",error);return 1;}printf("asset-check files=%zu status=ok\n",sizeof required/sizeof required[0]);return 0;}
+static bool content_paths(char physics[4096],char rules[4096],char table[4096])
+{return kb_data_path("content/physics-v1.json",physics,4096)&&kb_data_path("content/rules-8ball-v1.json",rules,4096)&&kb_data_path("content/table-standard-v1.json",table,4096);}
+static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/rules-8ball-v1.json","content/table-standard-v1.json","assets/audio/break.wav","assets/audio/ball-contact.wav","assets/audio/cushion.wav","assets/audio/pocket.wav","assets/audio/foul.wav","assets/audio/win.wav"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;for(size_t i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}if(!content_paths(physics,rules,table)||!kb_runtime_content_load(physics,rules,table,&content,error,sizeof error)){fprintf(stderr,"asset-check: content profile %s\n",error);return 1;}printf("asset-check files=%zu compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0],content.compatibility_id);return 0;}
 
-static bool runtime_profile(kb_physics_profile*out)
-{char path[4096],error[128];if(kb_data_path("content/physics-v1.json",path,sizeof path)&&kb_physics_profile_load(path,out,error,sizeof error))return true;fprintf(stderr,"startup: invalid physics-v1 profile: %s\n",error);return false;}
+static bool runtime_content(kb_runtime_content*out)
+{char physics[4096],rules[4096],table[4096],error[128]={0};if(content_paths(physics,rules,table)&&kb_runtime_content_load(physics,rules,table,out,error,sizeof error))return true;fprintf(stderr,"startup: invalid runtime content: %s\n",error);return false;}
 
 int kb_app_run(const kb_options *options) {
     if(options==NULL) return 2;
@@ -160,13 +164,13 @@ int kb_app_run(const kb_options *options) {
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->seed,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);
     case KB_RUN_ASSET_CHECK:return asset_check();
-    case KB_RUN_INTERACTIVE:{kb_physics_profile profile;if(!runtime_profile(&profile))return 1;
-        if(options->backend==KB_BACKEND_OPENGL)return kb_gpu_run_profile(options->practice,&profile);
+    case KB_RUN_INTERACTIVE:{kb_runtime_content content;if(!runtime_content(&content))return 1;
+        if(options->backend==KB_BACKEND_OPENGL)return kb_gpu_run_profile(options->practice,&content.physics);
         if(options->backend==KB_BACKEND_AUTO&&kb_gpu_available()){
-            int result=kb_gpu_run_profile(options->practice,&profile);
+            int result=kb_gpu_run_profile(options->practice,&content.physics);
             if(result!=2)return result;
         }
-        return kb_terminal_run_profile(options->practice,&profile);}
+        return kb_terminal_run_profile(options->practice,&content.physics);}
     }
     return 2;
 }

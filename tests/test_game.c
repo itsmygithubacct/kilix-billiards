@@ -37,6 +37,7 @@ static void test_rail_mouth_cannot_leak_ball(void) {
         assert(world.balls[i].position.y<= world.profile.table_half_length);
     }
 }
+static void test_elevation_changes_canonical_shot(void){kb_physics_world flat,raised;kb_match fm,rm;kb_shot_command_v1 a={.aim_turns=0,.power=40000},b=a;b.elevation=12000;assert(kb_game_begin(&flat,&fm,5)&&kb_game_begin(&raised,&rm,5));assert(kb_game_apply_shot(&flat,&fm,&a)&&kb_game_apply_shot(&raised,&rm,&b));assert(raised.balls[0].linear_velocity.x<flat.balls[0].linear_velocity.x);assert(raised.balls[0].linear_velocity.x>0);}
 
-int main(void){test_deterministic_break();test_invalid_shot_does_not_start();test_rail_mouth_cannot_leak_ball();
+int main(void){test_deterministic_break();test_invalid_shot_does_not_start();test_rail_mouth_cannot_leak_ball();test_elevation_changes_canonical_shot();
     puts("game integration tests passed");return 0;}

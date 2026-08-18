@@ -222,7 +222,7 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  label(p,w,h,10,7,b,rgba(244,242,222),2);
  rect(p,w,h,(int)w-132,7,120,13,rgba(38,42,48));rect(p,w,h,(int)w-130,9,n,9,
  s&&s->charging?rgba(242,175,45):rgba(55,190,108));label(p,w,h,(int)w-128,11,"POWER",rgba(255,255,255),1);
- if(s){snprintf(b,sizeof(b),"SPIN %d %d  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
+ if(s){snprintf(b,sizeof(b),"SPIN %d %d  ELEV %u%%  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),(unsigned)(s->elevation*100.0+.5),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
  if(s&&s->show_controls){
    label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  P PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
    if(!s->placing_cue)label(p,w,h,(int)w/2-64,(int)h-24,"C V ORBIT  W S HEIGHT  TAB TOP",rgba(168,205,196),1);
@@ -244,7 +244,7 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  if(s&&s->paused){rect(p,w,h,(int)w/2-90,(int)h/2-22,180,44,rgba(7,9,14));
  label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
  label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
- if(s&&s->help){static const char*lines[]={"A D OR LEFT RIGHT  AIM","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
+ if(s&&s->help){static const char*lines[]={"A D AIM  F HOLD FINE  E B ELEV","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
   "I J K L  SPIN","BRACKETS  CALL POCKET","LEFT DRAG  POINT CUE","RIGHT DRAG / WHEEL  ORBIT / ZOOM",
   "C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
   "G  AIM GUIDE  X  REDUCED MOTION","Z  SETTINGS","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;

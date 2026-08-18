@@ -22,11 +22,12 @@ typedef struct kb_ui_hud_model {
     uint8_t winner;
     int8_t spin_x,spin_y;
     uint8_t power_percent;
+    uint8_t elevation_percent;
     bool practice,ball_in_hand,paused,game_over;
 } kb_ui_hud_model;
 
 bool kb_ui_hud_from_match(kb_ui_hud_model *out,const kb_match *match,
-                          bool practice,double power,double spin_x,double spin_y,
+                          bool practice,double power,double spin_x,double spin_y,double elevation,
                           uint8_t called_pocket,bool ball_in_hand,bool paused);
 bool kb_ui_hud_rgba(const kb_ui_hud_model *model,uint32_t *pixels,
                     uint32_t width,uint32_t height);

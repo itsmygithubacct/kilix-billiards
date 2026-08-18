@@ -13,7 +13,7 @@ typedef enum kb_render_camera_mode { KB_RENDER_CAMERA_AIM=0, KB_RENDER_CAMERA_OV
 typedef struct kb_render_state {
     const kb_match *match;
     const kb_ui_hud_model *hud;
-    double aim_turns, power, spin_x, spin_y;
+    double aim_turns, power, spin_x, spin_y, elevation;
     kb_render_camera_mode camera;
     const kb_camera *camera_view;
     bool charging, show_controls, show_aim_guide;

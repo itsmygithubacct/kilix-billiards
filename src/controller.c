@@ -18,9 +18,13 @@ void kb_controller_cancel_charge(kb_controller *controller) {
 
 void kb_controller_focus_lost(kb_controller *controller, kb_match *match) {
     kb_controller_cancel_charge(controller);
+    if(controller)controller->aim_fine=false;
     if (match && match->phase != KB_PHASE_PAUSED)
         (void)kb_match_pause(match);
 }
+void kb_controller_set_aim_fine(kb_controller*c,bool pressed){if(c)c->aim_fine=pressed;}
+double kb_controller_aim_delta(const kb_controller*c,bool left){double step=c&&c->aim_fine?.001:.01;return left?step:-step;}
+bool kb_controller_adjust_elevation(const kb_controller*c,double*e,bool up){double next;if(!c||!e||!isfinite(*e)||c->help||c->settings)return false;next=*e+(up?.025:-.025);if(next<0)next=0;if(next>.35)next=.35;if(next==*e)return false;*e=next;return true;}
 
 bool kb_controller_toggle_help(kb_controller *controller) {
     if (!controller) return false;

@@ -80,11 +80,15 @@ RELEASE_BUILD_ROOT = $(abspath build/release)
 RELEASE_BIN_ROOT = $(abspath bin/release)
 INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
 AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
-AUDIO_NAMES = break ball-contact cushion pocket foul win
+AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue-hard \
+	ball-contact-soft ball-contact-medium ball-contact-hard cushion-soft cushion-medium cushion-hard scratch turn loss \
+	ui-move ui-confirm ambience music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
 INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \
+	$(patsubst /%,%,$(gamesdatadir))/content/rules-8ball-v1.json \
+	$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
 	$(addprefix $(patsubst /%,%,$(gamesdatadir))/assets/audio/,$(notdir $(AUDIO_ASSETS))) \
@@ -187,7 +191,8 @@ install: $(BIN) $(AUDIO_ASSETS)
 		"$(DESTDIR)$(gamesdatadir)/assets/audio" "$(DESTDIR)$(docdir)" \
 		"$(DESTDIR)$(mandir)/man6"
 	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
-	$(INSTALL) -m 0644 content/audio-cues.txt "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 content/audio-cues.txt content/rules-8ball-v1.json \
+		content/table-standard-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 content/physics-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 $(AUDIO_ASSETS) "$(DESTDIR)$(gamesdatadir)/assets/audio/"
@@ -206,6 +211,8 @@ test-install: all
 	$(MAKE) DESTDIR="$(INSTALL_STAGE)" install
 	@test -x "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/audio-cues.txt"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/rules-8ball-v1.json"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/table-standard-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v1.json"
 	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
 	@set -eu; for name in $(AUDIO_NAMES); do \
@@ -266,6 +273,8 @@ _package: all
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(bindir))/kilix-billiards'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/assets/audio/win.wav'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/rules-8ball-v1.json'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(docdir))/DEPENDENCIES.txt'
 

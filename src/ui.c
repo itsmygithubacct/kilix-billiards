@@ -24,8 +24,8 @@ static unsigned bit_count(uint16_t value)
 {unsigned n=0;while(value){n+=value&1u;value>>=1u;}return n;}
 
 bool kb_ui_hud_from_match(kb_ui_hud_model*out,const kb_match*m,bool practice,
- double power,double spin_x,double spin_y,uint8_t called,bool ball_in_hand,bool paused)
-{kb_ui_hud_model model={0};unsigned player;if(!out||!m||called>=6||!isfinite(power)||!isfinite(spin_x)||!isfinite(spin_y))return false;
+ double power,double spin_x,double spin_y,double elevation,uint8_t called,bool ball_in_hand,bool paused)
+{kb_ui_hud_model model={0};unsigned player;if(!out||!m||called>=6||!isfinite(power)||!isfinite(spin_x)||!isfinite(spin_y)||!isfinite(elevation))return false;
  if(power<0)power=0;
  if(power>1)power=1;
  if(spin_x < -1)spin_x=-1;
@@ -36,6 +36,9 @@ bool kb_ui_hud_from_match(kb_ui_hud_model*out,const kb_match*m,bool practice,
  model.foul=m->last_resolution.foul;model.winner=m->last_resolution.winner;model.practice=practice;model.ball_in_hand=ball_in_hand;
  model.paused=paused;model.game_over=m->phase==KB_PHASE_GAME_OVER;model.power_percent=(uint8_t)(power*100.0+.5);
  model.spin_x=(int8_t)(spin_x*9.0);model.spin_y=(int8_t)(spin_y*9.0);
+ if(elevation<0)elevation=0;
+ if(elevation>1)elevation=1;
+ model.elevation_percent=(uint8_t)(elevation*100.0+.5);
  for(player=0;player<2;++player){uint16_t mask=model.group[player]==KB_GROUP_SOLIDS?UINT16_C(0x00fe):
    model.group[player]==KB_GROUP_STRIPES?UINT16_C(0xfe00):0;model.remaining[player]=(uint8_t)(7u-bit_count(m->pocketed_mask&mask));}
  *out=model;return true;}
@@ -54,8 +57,8 @@ bool kb_ui_hud_rgba(const kb_ui_hud_model*m,uint32_t*p,uint32_t w,uint32_t h)
  text(p,w,h,14,8,line,color(255,222,82),2);
  snprintf(line,sizeof line,"P1 %s %s   P2 %s %s",group_name(m->group[0]),m->group[0]!=KB_GROUP_OPEN&&m->remaining[0]==0?"ON THE 8":"",
    group_name(m->group[1]),m->group[1]!=KB_GROUP_OPEN&&m->remaining[1]==0?"ON THE 8":"");text(p,w,h,14,40,line,color(230,234,222),1);
- if(m->group[0]==KB_GROUP_OPEN)snprintf(line,sizeof line,"TABLE OPEN   POWER %u   SPIN %d %d   POCKET %u",m->power_percent,m->spin_x,m->spin_y,m->called_pocket+1u);
- else snprintf(line,sizeof line,"REMAINING %u %u   POWER %u   SPIN %d %d   POCKET %u",m->remaining[0],m->remaining[1],m->power_percent,m->spin_x,m->spin_y,m->called_pocket+1u);
+ if(m->group[0]==KB_GROUP_OPEN)snprintf(line,sizeof line,"OPEN  POWER %u  ELEV %u  SPIN %d %d  POCKET %u",m->power_percent,m->elevation_percent,m->spin_x,m->spin_y,m->called_pocket+1u);
+ else snprintf(line,sizeof line,"LEFT %u %u  POWER %u  ELEV %u  SPIN %d %d",m->remaining[0],m->remaining[1],m->power_percent,m->elevation_percent,m->spin_x,m->spin_y);
  text(p,w,h,14,60,line,color(150,220,190),1);
  if(m->game_over){snprintf(line,sizeof line,"GAME OVER   PLAYER %u WINS",m->winner+1u);text(p,w,h,14,84,line,color(255,196,58),1);}
  else if(m->foul!=KB_FOUL_NONE){snprintf(line,sizeof line,"FOUL %s   BALL IN HAND PLAYER %u",foul_name(m->foul),m->current_player+1u);text(p,w,h,14,84,line,color(255,125,112),1);}
@@ -65,7 +68,7 @@ bool kb_ui_hud_rgba(const kb_ui_hud_model*m,uint32_t*p,uint32_t w,uint32_t h)
  return true;}
 
 bool kb_ui_help_rgba(uint32_t*p,uint32_t w,uint32_t h)
-{static const char*lines[]={"A D OR LEFT RIGHT   AIM","UP DOWN             POWER","SPACE OR ENTER      SHOOT",
+{static const char*lines[]={"A D OR LEFT RIGHT   AIM","F HOLD              FINE AIM","E B                 CUE ELEVATION","UP DOWN             POWER","SPACE OR ENTER      SHOOT",
  "I J K L             SPIN","LEFT RIGHT BRACKET  CALL POCKET","C V                 ORBIT CAMERA",
  "LEFT DRAG            POINT CUE","RIGHT DRAG / WHEEL  ORBIT / ZOOM",
  "W S                 CAMERA HEIGHT","TAB OR O            OVERHEAD VIEW","G                   AIM GUIDE",

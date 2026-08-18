@@ -36,7 +36,7 @@ typedef struct kb_live_game {
     unsigned width, height;
     double aim;
     double power;
-    double spin_x, spin_y;
+    double spin_x, spin_y,elevation;
     kb_controller controller;
     kb_pointer pointer;
     bool shot_active;
@@ -146,7 +146,7 @@ static bool live_start(kilix_game_host *host,void *user) {
 static void fire(kb_live_game *game) {
     kb_shot_command_v1 command;
     if(game->shot_active||!kb_shot_from_ui(game->aim,game->power,
-       game->spin_x,game->spin_y,0.0,12000,&command)) return;
+       game->spin_x,game->spin_y,game->elevation,12000,&command)) return;
     if(kb_game_apply_called_shot(&game->world,&game->match,&command,game->called_pocket)){
         game->shot_active=true;if(!game->overhead)kb_camera_set_mode(&game->camera,KB_CAMERA_MOTION);
         play_cue(game,game->match.shot_number==0?KB_AUDIO_CUE_BREAK:KB_AUDIO_CUE_BALL_CONTACT,1.0f);}
@@ -178,6 +178,7 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     if(event->kind!=KITTYIN_EVENT_KEY)return;
     key=&event->data.key;
     if(key->action==KITTYKB_ACTION_RELEASE){
+        if(key->key=='f'||key->key=='F')kb_controller_set_aim_fine(&game->controller,false);
         if(key->key==' '&&kb_controller_space(&game->controller,&game->match,false)==KB_CONTROLLER_FIRE)fire(game);
         return;
     }
@@ -203,8 +204,11 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
             game->placing_cue=false;(void)kb_match_place_cue_ball(&game->match);(void)save_match(game);}
         return;
     }
-    if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim+=kb_ui_aim_step(true);
-    else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=kb_ui_aim_step(false);
+    if(key->key=='f'||key->key=='F')kb_controller_set_aim_fine(&game->controller,true);
+    else if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim+=kb_controller_aim_delta(&game->controller,true);
+    else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=kb_controller_aim_delta(&game->controller,false);
+    else if(key->key=='e'||key->key=='E')(void)kb_controller_adjust_elevation(&game->controller,&game->elevation,true);
+    else if(key->key=='b'||key->key=='B')(void)kb_controller_adjust_elevation(&game->controller,&game->elevation,false);
     else if(key->key=='c'||key->key=='C')kb_camera_orbit(&game->camera,-0.10,0.0);
     else if(key->key=='v'||key->key=='V')kb_camera_orbit(&game->camera,0.10,0.0);
     else if(key->key=='w'||key->key=='W')kb_camera_orbit(&game->camera,0.0,0.07);
@@ -269,10 +273,10 @@ static bool live_render(kilix_game_host *host,void *user,double alpha) {
     (void)snprintf(game->status,sizeof(game->status),"%s  CALLED POCKET %u%s",
         game->practice?"PRACTICE":"LOCAL 8-BALL",game->called_pocket+1u,
         game->placing_cue?"  BALL IN HAND":"");
-    if(!kb_ui_hud_from_match(&hud_model,&game->match,game->practice,game->power,game->spin_x,game->spin_y,
+    if(!kb_ui_hud_from_match(&hud_model,&game->match,game->practice,game->power,game->spin_x,game->spin_y,game->elevation,
        game->called_pocket,game->placing_cue,game->match.phase==KB_PHASE_PAUSED))return false;
     state=(kb_render_state){.match=&game->match,.hud=&hud_model,.aim_turns=game->aim,
-        .power=game->power,.spin_x=game->spin_x,.spin_y=game->spin_y,
+        .power=game->power,.spin_x=game->spin_x,.spin_y=game->spin_y,.elevation=game->elevation,
         .camera=game->overhead?KB_RENDER_CAMERA_OVERHEAD:KB_RENDER_CAMERA_AIM,
         .camera_view=&game->camera,
         .charging=game->controller.charging,.show_controls=game->show_controls,

@@ -11,6 +11,7 @@ typedef struct kb_controller {
     bool help;
     bool settings;
     unsigned setting_row;
+    bool aim_fine;
 } kb_controller;
 
 typedef enum kb_controller_result {
@@ -33,5 +34,8 @@ kb_controller_result kb_controller_enter(kb_controller *controller,
                                          const kb_match *match);
 void kb_controller_step(kb_controller *controller, const kb_match *match,
                         double increment, double *power);
+void kb_controller_set_aim_fine(kb_controller *controller,bool pressed);
+double kb_controller_aim_delta(const kb_controller *controller,bool left);
+bool kb_controller_adjust_elevation(const kb_controller *controller,double *elevation,bool up);
 
 #endif

@@ -11,6 +11,8 @@ Kilix Billiards is fully playable from the keyboard and supports direct mouse ai
 | Key | Action |
 | --- | --- |
 | Left / Right or `A` / `D` | Rotate the cue |
+| Hold `F` while aiming | Fine aim adjustment |
+| `E` / `B` | Raise / lower cue elevation |
 | Up / Down | Change shot power |
 | `I` / `J` / `K` / `L` | Apply follow, left, draw, or right spin |
 | `[` / `]` | Select the called pocket (highlighted in gold) |

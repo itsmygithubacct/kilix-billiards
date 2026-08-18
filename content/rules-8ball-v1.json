@@ -1,0 +1,9 @@
+{
+  "schema": "kilix-billiards-rules-8ball",
+  "version": 1,
+  "minimum_break_object_rails": 4,
+  "called_eight_required": true,
+  "open_table_eight_neutral": true,
+  "mixed_group_keeps_open": true,
+  "foul_ball_in_hand": true
+}

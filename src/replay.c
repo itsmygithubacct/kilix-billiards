@@ -1,15 +1,13 @@
 #include "kb_match.h"
 #include "kb_game.h"
 #include "kb_table.h"
+#include "kb_content.h"
+#include "kb_profile.h"
 
 #include <math.h>
 #include <string.h>
 
 #define REPLAY_FORMAT_VERSION 2u
-#define REPLAY_COMPATIBILITY_ID UINT64_C(0x4b4252504c590002)
-#define REPLAY_PHYSICS_ID UINT64_C(0x5048595349435301)
-#define REPLAY_RULES_ID UINT64_C(0x3852414c4c000001)
-#define REPLAY_TABLE_ID UINT64_C(0x5441424c45000002)
 #define RECORD_SIZE KB_REPLAY_RECORD_SIZE
 static void put16(uint8_t *p, uint16_t v) { p[0]=(uint8_t)v; p[1]=(uint8_t)(v>>8); }
 static void put32(uint8_t *p, uint32_t v) { for (unsigned i=0;i<4;i++) p[i]=(uint8_t)(v>>(8*i)); }
@@ -47,8 +45,9 @@ bool kb_replay_decode(const uint8_t*s,size_t n,kb_replay*r){if(!s||!r||n<KB_REPL
  const uint8_t*p=s+KB_REPLAY_HEADER_SIZE;for(uint32_t i=0;i<c;i++,p+=RECORD_SIZE){kb_replay_record*x=&decoded.records[i];x->command.aim_turns=get16(p);x->command.power=get16(p+2);x->command.tip_x=(int16_t)get16(p+4);x->command.tip_y=(int16_t)get16(p+6);x->command.elevation=get16(p+8);x->called_pocket=p[10];x->has_cue_placement=p[11]!=0;x->cue_x=get_double(p+12);x->cue_y=get_double(p+20);x->pre_hash=get64(p+28);x->post_hash=get64(p+36);if((x->called_pocket!=UINT8_MAX&&x->called_pocket>=KB_POCKET_COUNT)||p[11]>1||!isfinite(x->cue_x)||!isfinite(x->cue_y)||p[44]>KB_FOUL_INVALID_AUTHORITY||p[45]>1||p[46]>1||p[47]>1||p[48]>1||(p[49]>1&&p[49]!=UINT8_MAX)||p[50]>KB_GROUP_STRIPES||!kb_shot_command_valid(&x->command,12000))return false;x->resolution.foul=(kb_foul)p[44];x->resolution.legal=p[45];x->resolution.continue_turn=p[46];x->resolution.ball_in_hand=p[47];x->resolution.game_over=p[48];x->resolution.winner=p[49];x->resolution.assigned_group=(kb_group)p[50];x->resolution.pocketed_mask=get16(p+51);for(unsigned z=53;z<58;z++)if(p[z])return false;}*r=decoded;return true;}
 
 uint64_t kb_game_authority_hash(const kb_physics_world*w,const kb_match*m){uint64_t h=UINT64_C(1469598103934665603),values[2]={kb_physics_hash(w),kb_match_hash(m)};if(!values[0]||!values[1])return 0;for(unsigned k=0;k<2;++k)for(unsigned i=0;i<8;++i)hash_byte(&h,(uint8_t)(values[k]>>(8*i)));return h;}
-void kb_game_replay_init(kb_replay*r,uint64_t seed){if(!r)return;memset(r,0,sizeof *r);r->header=(kb_replay_header){REPLAY_COMPATIBILITY_ID,REPLAY_PHYSICS_ID,REPLAY_RULES_ID,REPLAY_TABLE_ID,seed};}
-static bool header_valid(const kb_replay_header*h){return h&&h->compatibility_id==REPLAY_COMPATIBILITY_ID&&h->physics_hash==REPLAY_PHYSICS_ID&&h->rules_hash==REPLAY_RULES_ID&&h->table_hash==REPLAY_TABLE_ID;}
+static kb_replay_header expected_header(uint64_t seed){kb_physics_profile physics=kb_physics_default_profile();kb_rules_profile rules=kb_rules_default_profile();kb_table_profile table=kb_table_default_profile();kb_replay_header h={0};h.physics_hash=kb_physics_profile_hash(&physics);h.rules_hash=kb_rules_profile_hash(&rules);h.table_hash=kb_table_profile_hash(&table);h.compatibility_id=kb_content_compatibility_id(h.physics_hash,h.rules_hash,h.table_hash);h.rack_seed=seed;return h;}
+void kb_game_replay_init(kb_replay*r,uint64_t seed){if(!r)return;memset(r,0,sizeof *r);r->header=expected_header(seed);}
+static bool header_valid(const kb_replay_header*h){if(!h)return false;kb_replay_header expected=expected_header(h->rack_seed);return h->compatibility_id==expected.compatibility_id&&h->physics_hash==expected.physics_hash&&h->rules_hash==expected.rules_hash&&h->table_hash==expected.table_hash;}
 static bool resolution_equal(const kb_shot_resolution*a,const kb_shot_resolution*b){return a->foul==b->foul&&a->legal==b->legal&&a->continue_turn==b->continue_turn&&a->ball_in_hand==b->ball_in_hand&&a->game_over==b->game_over&&a->winner==b->winner&&a->assigned_group==b->assigned_group&&a->pocketed_mask==b->pocketed_mask;}
 static bool cue_placement_valid(const kb_physics_world*w,double x,double y){double xy[KB_BALL_COUNT][2]={{0}};uint16_t active=0;for(uint8_t id=1;id<KB_BALL_COUNT;++id)if(w->balls[id].active&&!w->balls[id].pocketed){xy[id][0]=w->balls[id].position.x;xy[id][1]=w->balls[id].position.y;active|=(uint16_t)(UINT16_C(1)<<id);}return kb_ball_in_hand_position_valid(x,y,w->profile.ball_radius,w->profile.table_half_width,w->profile.table_half_length,xy,active);}
 static bool prepare_placement(kb_physics_world*w,kb_match*m,const kb_replay_record*x){if(m->phase!=KB_PHASE_BALL_IN_HAND)return !x->has_cue_placement;if(!x->has_cue_placement||!cue_placement_valid(w,x->cue_x,x->cue_y))return false;kb_physics_ball_set(w,0,(kb_vec3){x->cue_x,x->cue_y,w->profile.ball_radius});return kb_match_place_cue_ball(m);}
