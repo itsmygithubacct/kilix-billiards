@@ -62,9 +62,18 @@ make sanitize         # AddressSanitizer and UndefinedBehaviorSanitizer
 make analyze          # strict warning-clean rebuild and tests
 make benchmark        # deterministic 100-shot simulation workload
 make test-install     # staged layout, installed execution, and uninstall
-make package          # reproducible installed-layout tar archive
-make release-check    # complete release gate
+make package-portable # reproducible scalar artifact; also the `package` default
+make package-gpu      # reproducible native Wayland/EGL/OpenGL artifact
+make package-all      # build both explicitly named 0.2.0 artifacts
+make release-check    # build, test, install-test, and package both flavors
 ```
+
+The archives are written as `build/kilix-billiards-0.2.0-portable.tar.gz` and
+`build/kilix-billiards-0.2.0-gpu.tar.gz`. Each is built in an isolated directory
+and contains a `DEPENDENCIES.txt` describing its runtime contract. The portable
+package is always compiled with `ENABLE_GPU=0`; its packaging gate rejects any
+Wayland, EGL, OpenGL, or xkbcommon dynamic dependency. `package-gpu` and the full
+`release-check` fail early when the native GPU build dependencies are absent.
 
 The generated archive is written below `build/`; it contains an installed
 filesystem layout, not vendored source or research material.

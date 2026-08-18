@@ -63,9 +63,13 @@ TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
 DOC_FILES = README.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
 PACKAGE_VERSION = 0.2.0
-PACKAGE_NAME = kilix-billiards-$(PACKAGE_VERSION)
-PACKAGE_STAGE = $(abspath $(BUILD_DIR)/package-root)
-PACKAGE_ARCHIVE = $(abspath $(BUILD_DIR)/$(PACKAGE_NAME).tar.gz)
+PACKAGE_FLAVOR ?= portable
+PACKAGE_NAME = kilix-billiards-$(PACKAGE_VERSION)-$(PACKAGE_FLAVOR)
+PACKAGE_STAGE ?= $(abspath $(BUILD_DIR)/package-root)
+PACKAGE_ARCHIVE ?= $(abspath build/$(PACKAGE_NAME).tar.gz)
+PACKAGE_METADATA = docs/DEPENDENCIES-$(PACKAGE_FLAVOR).txt
+RELEASE_BUILD_ROOT = $(abspath build/release)
+RELEASE_BIN_ROOT = $(abspath bin/release)
 INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
 AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
 AUDIO_NAMES = break ball-contact cushion pocket foul win
@@ -176,28 +180,77 @@ analyze:
 benchmark: all
 	$(BIN) --selftest 1337 100
 
-package: all
+_package: all
 	rm -rf -- "$(PACKAGE_STAGE)"
 	$(MAKE) DESTDIR="$(PACKAGE_STAGE)" install
+	@test -r "$(PACKAGE_METADATA)"
+	$(INSTALL) -m 0644 "$(PACKAGE_METADATA)" \
+		"$(PACKAGE_STAGE)$(docdir)/DEPENDENCIES.txt"
+	@KILIX_BILLIARDS_DATA_DIR="$(PACKAGE_STAGE)$(gamesdatadir)" \
+		"$(PACKAGE_STAGE)$(bindir)/kilix-billiards" --selftest 1337 10 >/dev/null
+	@if test "$(PACKAGE_FLAVOR)" = portable; then \
+		if readelf -d "$(PACKAGE_STAGE)$(bindir)/kilix-billiards" | \
+			grep -Eq 'NEEDED.*(libwayland|libEGL|libGL|libxkbcommon)'; then \
+			echo "portable binary unexpectedly links a native GPU dependency" >&2; exit 1; \
+		fi; \
+	else \
+		for dependency in libwayland-client libwayland-egl libxkbcommon libEGL libGL; do \
+			readelf -d "$(PACKAGE_STAGE)$(bindir)/kilix-billiards" | grep -q "NEEDED.*$$dependency" || { \
+				echo "GPU binary is missing dependency $$dependency" >&2; exit 1; \
+			}; \
+		done; \
+	fi
 	@mkdir -p "$(dir $(PACKAGE_ARCHIVE))"
 	tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
-		-C "$(PACKAGE_STAGE)" -czf "$(PACKAGE_ARCHIVE)" .
+		--format=gnu -C "$(PACKAGE_STAGE)" -cf - . | gzip -n > "$(PACKAGE_ARCHIVE)"
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(bindir))/kilix-billiards'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/assets/audio/win.wav'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(docdir))/DEPENDENCIES.txt'
 
-release-check:
-	$(MAKE) clean
-	$(MAKE) test
-	$(MAKE) sanitize
-	$(MAKE) clean
-	$(MAKE) analyze
+package: package-portable
+
+package-portable:
+	$(MAKE) ENABLE_GPU=0 PACKAGE_FLAVOR=portable \
+		BUILD_DIR="$(RELEASE_BUILD_ROOT)/portable" BIN_DIR="$(RELEASE_BIN_ROOT)/portable" \
+		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-portable.tar.gz)" _package
+
+package-gpu:
+	$(MAKE) ENABLE_GPU=1 PACKAGE_FLAVOR=gpu \
+		BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu" BIN_DIR="$(RELEASE_BIN_ROOT)/gpu" \
+		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-gpu.tar.gz)" _package
+
+package-all: package-portable package-gpu
+
+release-check-portable:
+	$(MAKE) ENABLE_GPU=0 BUILD_DIR="$(RELEASE_BUILD_ROOT)/portable-check" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/portable-check" test
+	$(MAKE) ENABLE_GPU=0 BUILD_DIR="$(RELEASE_BUILD_ROOT)/portable-sanitize" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/portable-sanitize" sanitize
+	$(MAKE) ENABLE_GPU=0 BUILD_DIR="$(RELEASE_BUILD_ROOT)/portable-analyze" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/portable-analyze" analyze
+	$(MAKE) ENABLE_GPU=0 BUILD_DIR="$(RELEASE_BUILD_ROOT)/portable-install" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/portable-install" test-install
+	$(MAKE) package-portable
+
+release-check-gpu:
+	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-check" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-check" test
+	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-sanitize" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-sanitize" sanitize
+	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-analyze" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-analyze" analyze
+	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-install" \
+		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-install" test-install
+	$(MAKE) package-gpu
+
+release-check: release-check-portable release-check-gpu
 	$(MAKE) check-audio
-	$(MAKE) test-install
-	$(MAKE) package
 
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
-.PHONY: all test sanitize generate-audio check-audio install uninstall test-install analyze benchmark package release-check clean
+.PHONY: all test sanitize generate-audio check-audio install uninstall test-install analyze benchmark \
+	_package package package-portable package-gpu package-all release-check \
+	release-check-portable release-check-gpu clean
 -include $(DEP)

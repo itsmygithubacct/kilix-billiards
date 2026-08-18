@@ -1,0 +1,14 @@
+Kilix Billiards 0.2.0 native GPU artifact
+
+Runtime dependencies:
+  - A POSIX-compatible operating system
+  - A C runtime, libm, and zlib
+  - Wayland client libraries
+  - wayland-egl
+  - EGL and OpenGL 3.3
+  - xkbcommon
+
+Build-time dependencies additionally include wayland-protocols, wayland-scanner,
+pkg-config, a C11 compiler, make, tar, gzip, binutils (for readelf validation),
+and the vendored Kilix Game SDK.
+The scalar Kitty renderer remains available through --backend scalar.
