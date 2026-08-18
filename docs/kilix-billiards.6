@@ -4,7 +4,7 @@ kilix-billiards \- terminal-native 3D eight-ball
 .SH SYNOPSIS
 .B kilix-billiards
 .RB [ --practice | --match ]
-.RB [ --renderer=auto|gl|scalar|headless ]
+.RB [ --renderer=auto|gl|scalar ]
 .br
 .B kilix-billiards --selftest
 .I seed shots
@@ -25,10 +25,10 @@ Start a practice table.
 .B --match
 Start a two-player local hot-seat match.
 .TP
-.BI --renderer= "auto|gl|scalar|headless"
+.BI --renderer= "auto|gl|scalar"
 Select presentation. Auto prefers native Wayland/EGL when available and falls
-back to the scalar Kitty path. GL requires the native backend. Headless selects
-the scalar backend for verification.
+back to the scalar Kitty path. GL requires the native backend. Headless
+verification is available only through the explicit diagnostic commands.
 .TP
 .BI --selftest " seed shots"
 Run a deterministic simulation check. This is intended for diagnostics.

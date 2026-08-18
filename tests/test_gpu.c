@@ -11,6 +11,7 @@ int main(void)
     CHECK(kb_backend_parse("opengl",&backend)&&backend==KB_BACKEND_OPENGL);
     CHECK(kb_backend_parse("scalar",&backend)&&backend==KB_BACKEND_SCALAR);
     CHECK(kb_backend_parse("terminal",&backend)&&backend==KB_BACKEND_SCALAR);
+    CHECK(!kb_backend_parse("headless",&backend));
     CHECK(!kb_backend_parse("gpu-ish",&backend));
     CHECK(!kb_backend_parse(NULL,&backend));
     CHECK(kb_backend_name(KB_BACKEND_AUTO)[0]=='a');

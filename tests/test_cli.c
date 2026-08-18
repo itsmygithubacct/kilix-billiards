@@ -15,7 +15,8 @@ int main(void) {
     char *practice[] = {(char *)"kilix-billiards", (char *)"--practice"};
     char *gpu[] = {(char *)"kilix-billiards", (char *)"--match",
                    (char *)"--backend", (char *)"gl"};
-    char *renderer[]={(char*)"kilix-billiards",(char*)"--renderer=headless"};
+    char *headless[]={(char*)"kilix-billiards",(char*)"--renderer=headless"};
+    char *renderer[]={(char*)"kilix-billiards",(char*)"--renderer=scalar"};
     char *bad_backend[] = {(char *)"kilix-billiards", (char *)"--backend",
                            (char *)"magic"};
     char *profile[]={(char*)"kilix-billiards",(char*)"--physics-profile",(char*)"content/physics-v1.json"};
@@ -36,6 +37,7 @@ int main(void) {
            o.backend == KB_BACKEND_OPENGL);
     assert(!kb_parse_options(3, bad_backend, &o));
     assert(kb_parse_options(2,renderer,&o)&&o.backend==KB_BACKEND_SCALAR);
+    assert(!kb_parse_options(2,headless,&o));
     assert(kb_parse_options(3,profile,&o)&&o.mode==KB_RUN_PROFILE_CHECK);
     assert(kb_parse_options(4,simulate,&o)&&o.mode==KB_RUN_SIMULATE_SHOT&&o.input_path==simulate[2]);
     assert(kb_parse_options(2,assets,&o)&&o.mode==KB_RUN_ASSET_CHECK);
