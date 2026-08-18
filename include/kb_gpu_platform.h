@@ -60,6 +60,24 @@ typedef struct kb_gpu_repeat_state {
     int32_t rate_hz,delay_ms;
     bool active;
 } kb_gpu_repeat_state;
+
+typedef struct kb_gpu_frame_pacer {
+    uint64_t period_ns,next_deadline_ns,last_now_ns;
+    bool started;
+} kb_gpu_frame_pacer;
+
+typedef enum kb_gpu_present_mode {
+    KB_GPU_PRESENT_DEADLINE=0,
+    KB_GPU_PRESENT_VSYNC
+} kb_gpu_present_mode;
+
+void kb_gpu_frame_pacer_init(kb_gpu_frame_pacer *pacer,uint32_t refresh_hz,
+                             uint64_t now_ns);
+void kb_gpu_frame_pacer_reset(kb_gpu_frame_pacer *pacer,uint64_t now_ns);
+int kb_gpu_frame_pacer_timeout_ms(const kb_gpu_frame_pacer *pacer,
+                                  uint64_t now_ns,int idle_timeout_ms);
+bool kb_gpu_frame_pacer_consume(kb_gpu_frame_pacer *pacer,uint64_t now_ns);
+kb_gpu_present_mode kb_gpu_present_mode_select(bool swap_interval_enabled);
 void kb_gpu_repeat_configure(kb_gpu_repeat_state *state,int32_t rate_hz,
                              int32_t delay_ms);
 void kb_gpu_repeat_key(kb_gpu_repeat_state *state,kb_gpu_key key,bool pressed,
@@ -84,6 +102,8 @@ static inline uint32_t kb_gpu_dimension_resolve(uint32_t suggested,
                                                 uint32_t minimum,
                                                 uint32_t maximum)
 {if(!minimum||minimum>maximum)return 0;if(!suggested)suggested=current;if(suggested<minimum)return minimum;if(suggested>maximum)return maximum;return suggested;}
+static inline bool kb_gpu_surface_renderable(bool configured,bool suspended)
+{return configured&&!suspended;}
 
 bool kb_gpu_window_create(uint32_t width,uint32_t height,const char *title,
                           kb_gpu_window **out,char *error,uint32_t error_size);
@@ -91,6 +111,10 @@ void kb_gpu_window_destroy(kb_gpu_window *window);
 bool kb_gpu_window_dispatch(kb_gpu_window *window,int timeout_ms);
 bool kb_gpu_window_next_event(kb_gpu_window *window,kb_gpu_event *event);
 bool kb_gpu_window_should_close(const kb_gpu_window *window);
+bool kb_gpu_window_renderable(const kb_gpu_window *window);
+bool kb_gpu_window_frame_ready(const kb_gpu_window *window);
+bool kb_gpu_window_request_frame(kb_gpu_window *window);
+kb_gpu_present_mode kb_gpu_window_present_mode(const kb_gpu_window *window);
 uint32_t kb_gpu_window_width(const kb_gpu_window *window);
 uint32_t kb_gpu_window_height(const kb_gpu_window *window);
 bool kb_gpu_window_swap(kb_gpu_window *window);

@@ -16,7 +16,12 @@ int main(void)
     assert(kb_gpu_window_height(window)>=KB_GPU_MIN_HEIGHT&&kb_gpu_window_height(window)<=KB_GPU_MAX_HEIGHT);
     assert(kb_gpu_window_dispatch(window,0));
     assert(!kb_gpu_window_should_close(window));
+    assert(kb_gpu_window_renderable(window));
+    assert(kb_gpu_window_frame_ready(window));
+    assert(kb_gpu_window_request_frame(window));
+    assert(!kb_gpu_window_frame_ready(window));
     assert(kb_gpu_window_swap(window));
+    {unsigned attempts=0;while(!kb_gpu_window_frame_ready(window)&&attempts++<100u)assert(kb_gpu_window_dispatch(window,10));assert(kb_gpu_window_frame_ready(window));}
     kb_gpu_window_destroy(window);
     puts("native Wayland create/configure/dispatch/swap/destroy passed");
 #else

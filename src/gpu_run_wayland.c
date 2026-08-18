@@ -49,6 +49,7 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
  kb_pointer pointer;
  kb_camera camera;
  uint8_t called=0,save_bytes[KB_MATCH_SAVE_MAX_SIZE];kb_vec3 candidate={0};uint64_t previous,accum=0;int status=1;
+ kb_gpu_frame_pacer pacer;bool dirty=true,first_frame=true,was_renderable;
  kb_settings settings;kilixstate_store settings_store={0},match_store={0};bool settings_store_ready=false,match_store_ready=false,save_blocked=false;
  kilix_game_audio audio={0};kb_audio_frame audio_frame;bool audio_ready=false;size_t loaded=0;char data_root[4096]={0};
  if(!content_valid(content))return 2;
@@ -59,7 +60,7 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
  kb_pointer_set_table_bounds(&pointer,profile->table_half_width,profile->table_half_length);
  kb_camera_init(&camera);camera.target[0]=0;camera.target[1]=0;camera.target[2]=0;
  camera.distance=3.18;camera.yaw=2.225;camera.pitch=.546;kb_camera_update(&camera,0);
- kb_gpu_scene_set_camera(&camera);
+ kb_gpu_scene_set_camera(&scene,&camera);
  kb_settings_default(&settings);settings_store_ready=kb_settings_store_open(&settings_store,NULL)==KILIXSTATE_OK;
  if(settings_store_ready){kilixstate_result load=kilixstate_load(&settings_store,save_bytes,sizeof save_bytes,&loaded);if(load==KILIXSTATE_OK)(void)kb_settings_decode(save_bytes,loaded,&settings);}
  show_guide=settings.show_aim_guide;
@@ -73,8 +74,10 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
   options.cues=kb_audio_runtime_cues;options.cue_spec_count=kb_audio_runtime_cue_count;options.require_mixer=false;
   audio_ready=kilix_game_audio_init(&audio,&options,error,sizeof error);}
  kb_audio_frame_reset(&audio_frame);gpu_audio_settings(&audio,audio_ready,&settings);kb_audio_runtime_start_beds(&audio,audio_ready);
- previous=now_ns();while(!kb_gpu_window_should_close(window)){kb_gpu_event ev;if(!kb_gpu_window_dispatch(window,1))goto done;
+ previous=now_ns();kb_gpu_frame_pacer_init(&pacer,60,previous);was_renderable=kb_gpu_window_renderable(window);
+ while(!kb_gpu_window_should_close(window)){kb_gpu_event ev;uint64_t dispatch_now=now_ns();bool animate=shot||controller.charging;int timeout=(was_renderable&&kb_gpu_window_frame_ready(window)&&(dirty||animate))?kb_gpu_frame_pacer_timeout_ms(&pacer,dispatch_now,100):100;if(!kb_gpu_window_dispatch(window,timeout))goto done;
   while(kb_gpu_window_next_event(window,&ev)){kb_ui_command ui_command;
+   dirty=true;
    if(ev.kind==KB_GPU_EVENT_FOCUS){if(!ev.focused){kb_controller_focus_lost(&controller,&match);kb_pointer_focus_lost(&pointer);}continue;}
    if(ev.kind==KB_GPU_EVENT_OVERFLOW){kb_controller_focus_lost(&controller,&match);kb_pointer_focus_lost(&pointer);continue;}
    if(ev.kind==KB_GPU_EVENT_POINTER_LEAVE){pointer.visible=false;kb_pointer_focus_lost(&pointer);continue;}
@@ -118,7 +121,7 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
    else if(ev.key==KB_GPU_KEY_SPACE)(void)kb_controller_space(&controller,&match,true);
    else if(ev.key==KB_GPU_KEY_ENTER&&kb_controller_enter(&controller,&match)==KB_CONTROLLER_FIRE){kb_shot_command_v1 cmd;bool is_break=match.shot_number==0;if(kb_shot_from_ui(aim,power,spin_x,spin_y,elevation,12000,&cmd)&&kb_game_apply_called_shot(&world,&match,&cmd,called)){shot=true;if(!overhead)kb_camera_set_mode(&camera,KB_CAMERA_MOTION);kb_audio_runtime_add_strike(&audio_frame,&world,is_break);kb_audio_runtime_flush(&audio,audio_ready,&audio_frame);}}
    else if((practice||match.phase==KB_PHASE_GAME_OVER)&&ev.key==KB_GPU_KEY_R){(void)kb_game_begin_profile(&world,&match,match.rack_seed+1u,profile);placing=false;}}
-  {uint64_t current=now_ns(),elapsed=current-previous;previous=current;if(elapsed>UINT64_C(250000000))elapsed=UINT64_C(250000000);if(audio_ready)kilix_game_audio_update(&audio,(float)((double)elapsed/1000000000.0));if(match.phase!=KB_PHASE_PAUSED&&!controller.help&&!controller.settings)accum+=elapsed;}
+  {uint64_t current=now_ns(),elapsed;bool renderable=kb_gpu_window_renderable(window);if(renderable!=was_renderable){was_renderable=renderable;if(!renderable){kb_controller_focus_lost(&controller,&match);kb_pointer_focus_lost(&pointer);}accum=0;previous=current;kb_gpu_frame_pacer_reset(&pacer,current);dirty=renderable;first_frame=renderable;}elapsed=current-previous;previous=current;if(elapsed>UINT64_C(250000000))elapsed=UINT64_C(250000000);if(renderable&&audio_ready)kilix_game_audio_update(&audio,(float)((double)elapsed/1000000000.0));if(renderable&&match.phase!=KB_PHASE_PAUSED&&!controller.help&&!controller.settings)accum+=elapsed;}
   {unsigned steps=0;while(accum>=UINT64_C(1000000000)/KB_PHYSICS_HZ&&steps++<16u){kb_controller_step(&controller,&match,.004,&power);if(shot&&!kb_physics_step(&world))goto done;if(shot&&!overhead)gpu_track_camera(&camera,&world,1.0/(double)KB_PHYSICS_HZ);
    if(shot){kb_audio_runtime_add_world_events(&audio_frame,&world);kb_audio_runtime_flush(&audio,audio_ready,&audio_frame);if(!kb_game_forward_events(&world,&match))goto done;}
    if(shot&&kb_physics_all_sleeping(&world)){uint8_t previous_player=match.current_player;if(!kb_match_finish_shot(&match))goto done;shot=false;power=.25;if(practice){match.current_player=0;match.phase=KB_PHASE_AIM;}
@@ -127,10 +130,10 @@ int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
     if(match.phase==KB_PHASE_BALL_IN_HAND){candidate=(kb_vec3){0,-.64,world.profile.ball_radius};if(!cue_valid(&world,candidate))candidate=(kb_vec3){0,0,world.profile.ball_radius};kb_physics_ball_set(&world,0,candidate);placing=true;}else gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world,content);
     if(!overhead){double target[3]={world.balls[0].position.x,world.balls[0].position.y,world.balls[0].position.z};kb_camera_set_mode(&camera,KB_CAMERA_AIM);kb_camera_set_target(&camera,target);}}
    accum-=UINT64_C(1000000000)/KB_PHYSICS_HZ;}}
-  {kb_ui_hud_model hud;if(!kb_ui_hud_from_match(&hud,&match,practice,power,spin_x,spin_y,elevation,called,placing,match.phase==KB_PHASE_PAUSED)||
-    !kb_gpu_scene_draw(&scene,&world,kb_gpu_window_width(window),kb_gpu_window_height(window),aim,overhead,!shot,called,show_guide,&hud,controller.help,&settings,controller.setting_row,controller.settings,&pointer)||!kb_gpu_window_swap(window))goto done;}}
+  {uint64_t current=now_ns();bool animate_now=shot||controller.charging;if(kb_gpu_window_renderable(window)&&kb_gpu_window_frame_ready(window)&&(first_frame||((dirty||animate_now)&&kb_gpu_frame_pacer_consume(&pacer,current)))){kb_ui_hud_model hud;if(first_frame)kb_gpu_frame_pacer_reset(&pacer,current);first_frame=false;if(!kb_gpu_window_request_frame(window))goto done;kb_gpu_scene_set_camera(&scene,&camera);if(!kb_ui_hud_from_match(&hud,&match,practice,power,spin_x,spin_y,elevation,called,placing,match.phase==KB_PHASE_PAUSED)||
+    !kb_gpu_scene_draw(&scene,&world,kb_gpu_window_width(window),kb_gpu_window_height(window),aim,overhead,!shot,called,show_guide,&hud,controller.help,&settings,controller.setting_row,controller.settings,&pointer)||!kb_gpu_window_swap(window)){goto done;}dirty=false;}}}
     status=0;
-done:kb_gpu_scene_set_camera(NULL);gpu_save_settings(&settings_store,settings_store_ready,&settings);gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world,content);if(audio_ready)kilix_game_audio_shutdown(&audio);if(settings_store_ready)kilixstate_store_close(&settings_store);if(match_store_ready)kilixstate_store_close(&match_store);kb_gpu_scene_destroy(&scene);kb_gpu_window_destroy(window);return status;}
+done:gpu_save_settings(&settings_store,settings_store_ready,&settings);gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world,content);if(audio_ready)kilix_game_audio_shutdown(&audio);if(settings_store_ready)kilixstate_store_close(&settings_store);if(match_store_ready)kilixstate_store_close(&match_store);kb_gpu_scene_destroy(&scene);kb_gpu_window_destroy(window);return status;}
 
 int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
 {kb_runtime_content content=content_from_profile(profile);return kb_gpu_run_content(practice,&content);}
