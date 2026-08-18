@@ -1,0 +1,24 @@
+# Reviewed authority fixture. Update hashes only with explicit physics-profile review.
+schema=kilix-billiards-scenario
+version=1
+name=straight-follow
+setup=straight-follow
+profile_id=3ee34294d8063b90
+seed=1337
+aim_turns=16384
+power=26000
+tip_x=0
+tip_y=14000
+elevation=0
+called_pocket=255
+expected_foul=0
+expected_first_object=1
+expected_pocketed_mask=0000
+expected_game_over=0
+expected_winner=255
+minimum_ball_contacts=1
+minimum_cushions=0
+minimum_pockets=0
+cue_x_min=0.46
+cue_x_max=0.48
+expected_final_hash=717082706288eb7b
