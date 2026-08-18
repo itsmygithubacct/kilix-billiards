@@ -23,7 +23,9 @@ void kb_camera_init(kb_camera *camera);
 void kb_camera_set_target(kb_camera *camera, const double target[3]);
 void kb_camera_orbit(kb_camera *camera, double yaw_delta, double pitch_delta);
 void kb_camera_set_mode(kb_camera *camera, kb_camera_mode mode);
+void kb_camera_set_reduced_motion(kb_camera *camera, bool reduced_motion);
+/* Smoothly follows a presentation target only while in motion-camera mode. */
+void kb_camera_track_action(kb_camera *camera, const double target[3], double dt);
 void kb_camera_update(kb_camera *camera, double dt);
 
 #endif
-

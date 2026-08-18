@@ -56,6 +56,24 @@ void kb_camera_set_mode(kb_camera *camera, kb_camera_mode mode) {
     recompute(camera);
 }
 
+void kb_camera_set_reduced_motion(kb_camera *camera, bool reduced_motion) {
+    if (camera == NULL) return;
+    camera->reduced_motion = reduced_motion;
+}
+
+void kb_camera_track_action(kb_camera *camera, const double target[3], double dt) {
+    double blend;
+    size_t i;
+    if (camera == NULL || target == NULL || camera->mode != KB_CAMERA_MOTION ||
+        camera->reduced_motion || !isfinite(dt) || dt <= 0.0 ||
+        !isfinite(target[0]) || !isfinite(target[1]) || !isfinite(target[2])) return;
+    dt = clamp(dt, 0.0, 0.25);
+    blend = 1.0 - exp(-6.0 * dt);
+    for (i = 0; i < 3; ++i)
+        camera->target[i] += (target[i] - camera->target[i]) * blend;
+    recompute(camera);
+}
+
 void kb_camera_update(kb_camera *camera, double dt) {
     (void)dt;
     if (camera == NULL) return;
