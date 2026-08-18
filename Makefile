@@ -365,7 +365,7 @@ release-check-gpu:
 		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-install" test-install
 	$(MAKE) package-gpu
 
-release-check: release-check-portable release-check-gpu test-property test-fuzz benchmark
+release-check: release-check-portable release-check-gpu test-property test-fuzz benchmark test-build-lane-isolation
 	$(MAKE) check-audio
 	$(MAKE) test-assets
 	$(MAKE) test-uninstall-safety
