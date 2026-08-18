@@ -21,6 +21,9 @@ bool kb_game_simulate_until_sleep(kb_physics_world *world, kb_match *match,
                                   uint32_t max_ticks);
 uint64_t kb_game_authority_hash(const kb_physics_world *world,
                                 const kb_match *match);
+uint64_t kb_game_authority_hash_content(const kb_physics_world *world,
+                                        const kb_match *match,
+                                        const kb_runtime_content *content);
 void kb_game_replay_init(kb_replay *replay, uint64_t rack_seed);
 bool kb_game_replay_init_content(kb_replay *replay,uint64_t rack_seed,
                                  const kb_runtime_content *content);
@@ -28,6 +31,13 @@ bool kb_game_replay_record_shot(kb_replay *replay, kb_physics_world *world,
                                 kb_match *match,
                                 const kb_shot_command_v1 *command,
                                 uint8_t called_pocket, uint32_t max_ticks);
+bool kb_game_replay_record_shot_content(kb_replay *replay,
+                                        kb_physics_world *world,
+                                        kb_match *match,
+                                        const kb_shot_command_v1 *command,
+                                        uint8_t called_pocket,
+                                        const kb_runtime_content *content,
+                                        uint32_t max_ticks);
 bool kb_game_replay_verify(const kb_replay *replay,
                            kb_physics_world *final_world,
                            kb_match *final_match, uint32_t max_ticks,
@@ -39,5 +49,6 @@ bool kb_game_replay_verify_content(const kb_replay *replay,
                                    uint32_t *failed_record);
 int kb_terminal_run(bool practice);
 int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile);
+int kb_terminal_run_content(bool practice,const kb_runtime_content *content);
 
 #endif

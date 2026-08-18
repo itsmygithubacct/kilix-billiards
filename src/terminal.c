@@ -7,6 +7,7 @@
 #include "kb_persist.h"
 #include "kb_pointer.h"
 #include "kb_paths.h"
+#include "kb_profile.h"
 #include "kb_render.h"
 #include "kb_ui.h"
 #include "kilix_game_audio.h"
@@ -20,7 +21,7 @@
 
 typedef struct kb_live_game {
     kb_physics_world world;
-    kb_physics_profile profile;
+    kb_runtime_content content;
     kb_match match;
     uint32_t *color;
     float *depth;
@@ -63,7 +64,7 @@ static void apply_settings(kb_live_game*game){kb_camera_set_reduced_motion(&game
 static bool save_match(kb_live_game *game) {
     uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE]; size_t size=0;
     if(!game->match_store_ready||game->save_blocked||game->practice||game->shot_active)return false;
-    return kb_match_save_encode(&game->match,&game->world,bytes,sizeof(bytes),&size)&&
+    return kb_match_save_encode_content(&game->match,&game->world,&game->content,bytes,sizeof(bytes),&size)&&
            kilixstate_save(&game->match_store,bytes,size)==KILIXSTATE_OK;
 }
 
@@ -104,8 +105,8 @@ static bool live_start(kilix_game_host *host,void *user) {
     game->aim=0.25; game->power=0.25;
     kb_controller_init(&game->controller);
     kb_pointer_init(&game->pointer);
-    kb_pointer_set_table_bounds(&game->pointer,game->profile.table_half_width,
-                                game->profile.table_half_length);
+    kb_pointer_set_table_bounds(&game->pointer,game->content.physics.table_half_width,
+                                game->content.physics.table_half_length);
     kb_camera_init(&game->camera);
     game->camera.target[0]=0.0;game->camera.target[1]=0.0;game->camera.target[2]=0.0;
     game->camera.distance=3.18;game->camera.yaw=2.225;game->camera.pitch=0.546;
@@ -117,15 +118,15 @@ static bool live_start(kilix_game_host *host,void *user) {
         if(result==KILIXSTATE_OK)(void)kb_settings_decode(bytes,loaded,&game->settings);}
     kb_camera_set_reduced_motion(&game->camera,game->settings.reduced_motion);
     game->show_controls=true;game->called_pocket=0;
-    if(!kb_game_begin_profile(&game->world,&game->match,UINT64_C(1337),&game->profile)){
+    if(!kb_game_begin_profile(&game->world,&game->match,UINT64_C(1337),&game->content.physics)){
         kb_renderer_destroy(game->renderer);free(game->depth);free(game->color);
         game->renderer=NULL;game->depth=NULL;game->color=NULL;return false;
     }
     game->match_store_ready=kb_match_store_open(&game->match_store,NULL)==KILIXSTATE_OK;
     if(!game->practice&&game->match_store_ready){result=kilixstate_load(&game->match_store,bytes,sizeof(bytes),&loaded);
-        if(result==KILIXSTATE_OK){if(!kb_match_save_decode(bytes,loaded,&game->match,&game->world))game->save_blocked=true;}
+        if(result==KILIXSTATE_OK){if(!kb_match_save_decode_content(bytes,loaded,&game->content,&game->match,&game->world))game->save_blocked=true;}
         else if(result!=KILIXSTATE_NOT_FOUND)game->save_blocked=true;}
-    kilix_game_audio_options_init(&audio_options);audio_options.cue_count=KB_AUDIO_CUE_COUNT;
+    kilix_game_audio_options_init(&audio_options);audio_options.mixer.output_channels=2u;audio_options.cue_count=KB_AUDIO_CUE_COUNT;
     if(kb_data_root(data_root,sizeof(data_root)))audio_options.data.local_root=data_root;
     audio_options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";audio_options.cues=kb_audio_runtime_cues;
     audio_options.cue_spec_count=kb_audio_runtime_cue_count;audio_options.require_mixer=false;
@@ -227,9 +228,9 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     else if(key->key=='x'||key->key=='X'){game->settings.reduced_motion=!game->settings.reduced_motion;
         kb_camera_set_reduced_motion(&game->camera,game->settings.reduced_motion);(void)save_settings(game);}
     else if(game->practice&&(key->key=='r'||key->key=='R'))
-        (void)kb_game_begin_profile(&game->world,&game->match,game->match.rack_seed+1u,&game->profile);
+        (void)kb_game_begin_profile(&game->world,&game->match,game->match.rack_seed+1u,&game->content.physics);
     else if(game->match.phase==KB_PHASE_GAME_OVER&&(key->key=='r'||key->key=='R')){
-        (void)kb_game_begin_profile(&game->world,&game->match,game->match.rack_seed+1u,&game->profile);game->placing_cue=false;(void)save_match(game);}
+        (void)kb_game_begin_profile(&game->world,&game->match,game->match.rack_seed+1u,&game->content.physics);game->placing_cue=false;(void)save_match(game);}
 }
 
 static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
@@ -299,11 +300,19 @@ static void live_stop(kilix_game_host *host,void *user) {
     game->depth=NULL;game->color=NULL;
 }
 
-int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile) {
+static bool content_valid(const kb_runtime_content*c)
+{return c&&kb_physics_profile_valid(&c->physics)&&kb_rules_profile_valid(&c->rules)&&kb_table_profile_valid(&c->table)&&
+ c->physics_id==kb_physics_profile_hash(&c->physics)&&c->rules_id==kb_rules_profile_hash(&c->rules)&&
+ c->table_id==kb_table_profile_hash(&c->table)&&c->compatibility_id==kb_content_compatibility_id(c->physics_id,c->rules_id,c->table_id);}
+static kb_runtime_content content_from_profile(const kb_physics_profile*p)
+{kb_runtime_content c={0};if(p)c.physics=*p;c.rules=kb_rules_default_profile();c.table=kb_table_default_profile();
+ c.physics_id=kb_physics_profile_hash(&c.physics);c.rules_id=kb_rules_profile_hash(&c.rules);c.table_id=kb_table_profile_hash(&c.table);
+ c.compatibility_id=kb_content_compatibility_id(c.physics_id,c.rules_id,c.table_id);return c;}
+int kb_terminal_run_content(bool practice,const kb_runtime_content *content) {
     kb_live_game game={0}; kilix_game_host host; kilix_game_host_options options;
     kilix_game_host_callbacks callbacks={live_start,live_event,live_step,live_render,live_stop};
-    if(!kb_physics_profile_valid(profile))return 2;
-    game.practice=practice;game.profile=*profile;
+    if(!content_valid(content))return 2;
+    game.practice=practice;game.content=*content;
     kilix_game_host_options_init(&options);
     options.clock.step_ns=INT64_C(1000000000)/KB_PHYSICS_HZ;
     options.clock.max_steps_per_frame=16; options.terminal.framebuffer.min_width=64;
@@ -312,6 +321,9 @@ int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile) {
     options.terminal.mouse_tracking=KITTYIN_MOUSE_TRACKING_MOTION;options.terminal.pixel_mouse=true;
     return kilix_game_host_run(&host,&options,&callbacks,&game);
 }
+
+int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile)
+{kb_runtime_content content=content_from_profile(profile);return kb_terminal_run_content(practice,&content);}
 
 int kb_terminal_run(bool practice)
 {kb_physics_profile profile=kb_physics_default_profile();return kb_terminal_run_profile(practice,&profile);}

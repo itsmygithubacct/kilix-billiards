@@ -25,17 +25,17 @@ int main(void) {
     content.compatibility_id=kb_content_compatibility_id(content.physics_id,content.rules_id,content.table_id);
     assert(kb_game_begin_profile(&world,&match,seed,&content.physics));
     assert(kb_game_replay_init_content(&replay,seed,&content));
-    assert(kb_game_replay_record_shot(&replay,&world,&match,&miss,UINT8_MAX,limit));
+    assert(kb_game_replay_record_shot_content(&replay,&world,&match,&miss,UINT8_MAX,&content,limit));
     assert(replay.count==1&&replay.records[0].resolution.ball_in_hand);
     assert(match.phase==KB_PHASE_BALL_IN_HAND);
 
     kb_physics_ball_set(&world,0,(kb_vec3){0,-.64,world.profile.ball_radius});
-    assert(kb_game_replay_record_shot(&replay,&world,&match,&followup,UINT8_MAX,limit));
+    assert(kb_game_replay_record_shot_content(&replay,&world,&match,&followup,UINT8_MAX,&content,limit));
     assert(replay.count==2&&replay.records[1].has_cue_placement);
     assert(kb_game_replay_verify_content(&replay,&content,&verified_world,&verified_match,limit,&failed));
     assert(failed==UINT32_MAX);
-    assert(kb_game_authority_hash(&verified_world,&verified_match)==
-           kb_game_authority_hash(&world,&match));
+    assert(kb_game_authority_hash_content(&verified_world,&verified_match,&content)==
+           kb_game_authority_hash_content(&world,&match,&content));
 
     assert(kb_replay_encode(&replay,bytes,sizeof(bytes),&written));
     assert(written==sizeof(bytes)&&kb_replay_decode(bytes,written,&decoded));
@@ -57,6 +57,11 @@ int main(void) {
     mismatch.compatibility_id=kb_content_compatibility_id(mismatch.physics_id,mismatch.rules_id,mismatch.table_id);
     failed=0;assert(!kb_game_replay_verify_content(&decoded,&mismatch,NULL,NULL,limit,&failed));
     assert(failed==UINT32_MAX); /* Profile mismatch fails before record zero. */
+    {kb_runtime_content changed=content;uint64_t authority=kb_game_authority_hash_content(&world,&match,&content);
+     changed.rules_id^=1u;assert(kb_game_authority_hash_content(&world,&match,&changed)==0);
+     changed=content;changed.table_id^=1u;assert(kb_game_authority_hash_content(&world,&match,&changed)==0);
+     changed=content;changed.compatibility_id^=1u;assert(kb_game_authority_hash_content(&world,&match,&changed)==0);
+     assert(authority&&authority!=kb_game_authority_hash(&world,&match));}
     assert(!kb_game_replay_verify(&decoded,NULL,NULL,limit,&failed)); /* Default wrapper cannot mis-replay custom physics. */
 
     tampered=decoded;tampered.records[0].command.aim_turns++;
@@ -71,6 +76,12 @@ int main(void) {
     assert(!kb_game_replay_verify_content(&tampered,&content,NULL,NULL,limit,&failed)&&failed==1);
     tampered=decoded;tampered.header.physics_hash^=1u;
     assert(!kb_game_replay_verify_content(&tampered,&content,NULL,NULL,limit,&failed));
+    tampered=decoded;tampered.header.rules_hash^=1u;tampered.header.compatibility_id=
+        kb_content_compatibility_id(tampered.header.physics_hash,tampered.header.rules_hash,tampered.header.table_hash);
+    failed=0;assert(!kb_game_replay_verify_content(&tampered,&content,NULL,NULL,limit,&failed)&&failed==UINT32_MAX);
+    tampered=decoded;tampered.header.table_hash^=1u;tampered.header.compatibility_id=
+        kb_content_compatibility_id(tampered.header.physics_hash,tampered.header.rules_hash,tampered.header.table_hash);
+    failed=0;assert(!kb_game_replay_verify_content(&tampered,&content,NULL,NULL,limit,&failed)&&failed==UINT32_MAX);
 
     tampered=decoded;tampered.records[0].command.elevation=12001;
     assert(!kb_replay_encode(&tampered,bytes,sizeof bytes,&written));

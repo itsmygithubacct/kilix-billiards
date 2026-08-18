@@ -34,6 +34,6 @@ void kb_audio_runtime_add_strike(kb_audio_frame*frame,const kb_physics_world*w,b
 static kilix_game_audio_bus cue_bus(kb_audio_cue cue)
 {if(cue==KB_AUDIO_CUE_UI_MOVE||cue==KB_AUDIO_CUE_UI_CONFIRM)return KILIX_GAME_AUDIO_BUS_UI;if(cue==KB_AUDIO_CUE_AMBIENCE)return KILIX_GAME_AUDIO_BUS_AMBIENCE;if(cue==KB_AUDIO_CUE_MUSIC)return KILIX_GAME_AUDIO_BUS_MUSIC;return KILIX_GAME_AUDIO_BUS_SFX;}
 void kb_audio_runtime_flush(kilix_game_audio*a,bool ready,kb_audio_frame*frame)
-{if(!frame)return;if(ready)for(uint8_t i=0;i<frame->count;++i)(void)kilix_game_audio_play(a,(uint32_t)frame->events[i].cue,cue_bus(frame->events[i].cue),(float)frame->events[i].gain_milli/1000.0f,1.0f);kb_audio_frame_reset(frame);}
+{if(!frame)return;if(ready)for(uint8_t i=0;i<frame->count;++i)(void)kilix_game_audio_play_pan(a,(uint32_t)frame->events[i].cue,cue_bus(frame->events[i].cue),(float)frame->events[i].gain_milli/1000.0f,1.0f,(float)frame->events[i].pan_milli/1000.0f);kb_audio_frame_reset(frame);}
 void kb_audio_runtime_start_beds(kilix_game_audio*a,bool ready)
 {if(!ready)return;(void)kilix_game_audio_loop(a,KB_AUDIO_CUE_AMBIENCE,KILIX_GAME_AUDIO_BUS_AMBIENCE,.32f,1);(void)kilix_game_audio_loop(a,KB_AUDIO_CUE_MUSIC,KILIX_GAME_AUDIO_BUS_MUSIC,.20f,1);}

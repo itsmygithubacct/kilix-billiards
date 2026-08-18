@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "kb_physics.h"
+#include "kb_content.h"
 
 typedef enum kb_backend {
     KB_BACKEND_AUTO = 0,
@@ -21,5 +22,6 @@ bool kb_backend_parse(const char *text, kb_backend *out);
  * allowing AUTO callers to fall back to kb_terminal_run(). */
 int kb_gpu_run(bool practice);
 int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile);
+int kb_gpu_run_content(bool practice,const kb_runtime_content *content);
 
 #endif

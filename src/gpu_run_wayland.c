@@ -8,6 +8,7 @@
 #include "kb_controller.h"
 #include "kb_paths.h"
 #include "kb_persist.h"
+#include "kb_profile.h"
 #include "kb_pointer.h"
 #include "kb_ui.h"
 #include "kilix_game_audio.h"
@@ -34,10 +35,15 @@ static void gpu_track_camera(kb_camera*c,const kb_physics_world*w,double dt){dou
 static void gpu_audio_settings(kilix_game_audio*a,bool ready,const kb_settings*s){if(ready){float effects=(float)s->effects_volume/100.0f;kilix_game_audio_set_bus(a,KILIX_GAME_AUDIO_BUS_MASTER,s->muted?0.0f:(float)s->master_volume/100.0f);kilix_game_audio_set_bus(a,KILIX_GAME_AUDIO_BUS_SFX,effects);kilix_game_audio_set_bus(a,KILIX_GAME_AUDIO_BUS_UI,effects);kilix_game_audio_set_bus(a,KILIX_GAME_AUDIO_BUS_AMBIENCE,effects*.45f);kilix_game_audio_set_bus(a,KILIX_GAME_AUDIO_BUS_MUSIC,effects*.35f);}}
 static void gpu_queue(kb_audio_frame*f,kb_audio_cue cue,uint16_t gain){(void)kb_audio_frame_add_cue(f,cue,gain,0);}
 static void gpu_save_settings(kilixstate_store*store,bool ready,const kb_settings*settings){uint8_t bytes[KB_SETTINGS_ENCODED_SIZE];size_t size=0;if(ready&&kb_settings_encode(settings,bytes,sizeof bytes,&size))(void)kilixstate_save(store,bytes,size);}
-static void gpu_save_match(kilixstate_store*store,bool ready,bool blocked,bool practice,const kb_match*m,const kb_physics_world*w){uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE];size_t size=0;if(ready&&!blocked&&!practice&&m->phase!=KB_PHASE_SHOT_IN_MOTION&&m->phase!=KB_PHASE_RESOLVE_SHOT&&kb_match_save_encode(m,w,bytes,sizeof bytes,&size))(void)kilixstate_save(store,bytes,size);}
+static void gpu_save_match(kilixstate_store*store,bool ready,bool blocked,bool practice,const kb_match*m,const kb_physics_world*w,const kb_runtime_content*c){uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE];size_t size=0;if(ready&&!blocked&&!practice&&m->phase!=KB_PHASE_SHOT_IN_MOTION&&m->phase!=KB_PHASE_RESOLVE_SHOT&&kb_match_save_encode_content(m,w,c,bytes,sizeof bytes,&size))(void)kilixstate_save(store,bytes,size);}
 
-int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
+static bool content_valid(const kb_runtime_content*c)
+{return c&&kb_physics_profile_valid(&c->physics)&&kb_rules_profile_valid(&c->rules)&&kb_table_profile_valid(&c->table)&&c->physics_id==kb_physics_profile_hash(&c->physics)&&c->rules_id==kb_rules_profile_hash(&c->rules)&&c->table_id==kb_table_profile_hash(&c->table)&&c->compatibility_id==kb_content_compatibility_id(c->physics_id,c->rules_id,c->table_id);}
+static kb_runtime_content content_from_profile(const kb_physics_profile*p)
+{kb_runtime_content c={0};if(p)c.physics=*p;c.rules=kb_rules_default_profile();c.table=kb_table_default_profile();c.physics_id=kb_physics_profile_hash(&c.physics);c.rules_id=kb_rules_profile_hash(&c.rules);c.table_id=kb_table_profile_hash(&c.table);c.compatibility_id=kb_content_compatibility_id(c.physics_id,c.rules_id,c.table_id);return c;}
+int kb_gpu_run_content(bool practice,const kb_runtime_content *content)
 {kb_gpu_window*window=NULL;kb_gpu_scene scene={0};kb_physics_world world;kb_match match;char error[128];
+ const kb_physics_profile *profile=content?&content->physics:NULL;
  double aim=.25,power=.25,spin_x=0,spin_y=0,elevation=0;bool shot=false,overhead=false,placing=false,show_guide=true;
  kb_controller controller;
  kb_pointer pointer;
@@ -45,7 +51,7 @@ int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
  uint8_t called=0,save_bytes[KB_MATCH_SAVE_MAX_SIZE];kb_vec3 candidate={0};uint64_t previous,accum=0;int status=1;
  kb_settings settings;kilixstate_store settings_store={0},match_store={0};bool settings_store_ready=false,match_store_ready=false,save_blocked=false;
  kilix_game_audio audio={0};kb_audio_frame audio_frame;bool audio_ready=false;size_t loaded=0;char data_root[4096]={0};
- if(!kb_physics_profile_valid(profile))return 2;
+ if(!content_valid(content))return 2;
  if(!kb_gpu_window_create(960,600,"Kilix Billiards",&window,error,sizeof error)){fprintf(stderr,"GPU backend unavailable: %s\n",error);return 2;}
  if(!kb_gpu_scene_init(&scene,kb_gpu_window_width(window),kb_gpu_window_height(window),false)||!kb_game_begin_profile(&world,&match,UINT64_C(1337),profile))goto done;
  kb_controller_init(&controller);
@@ -60,8 +66,8 @@ int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
  kb_camera_set_reduced_motion(&camera,settings.reduced_motion);
  match_store_ready=kb_match_store_open(&match_store,NULL)==KILIXSTATE_OK;
  if(!practice&&match_store_ready){kilixstate_result load=kilixstate_load(&match_store,save_bytes,sizeof save_bytes,&loaded);
-  if(load==KILIXSTATE_OK){if(!kb_match_save_decode(save_bytes,loaded,&match,&world))save_blocked=true;}else if(load!=KILIXSTATE_NOT_FOUND)save_blocked=true;}
- {kilix_game_audio_options options;kilix_game_audio_options_init(&options);options.cue_count=KB_AUDIO_CUE_COUNT;
+  if(load==KILIXSTATE_OK){if(!kb_match_save_decode_content(save_bytes,loaded,content,&match,&world))save_blocked=true;}else if(load!=KILIXSTATE_NOT_FOUND)save_blocked=true;}
+ {kilix_game_audio_options options;kilix_game_audio_options_init(&options);options.mixer.output_channels=2u;options.cue_count=KB_AUDIO_CUE_COUNT;
   if(kb_data_root(data_root,sizeof data_root))options.data.local_root=data_root;
   options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";
   options.cues=kb_audio_runtime_cues;options.cue_spec_count=kb_audio_runtime_cue_count;options.require_mixer=false;
@@ -118,13 +124,16 @@ int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
    if(shot&&kb_physics_all_sleeping(&world)){uint8_t previous_player=match.current_player;if(!kb_match_finish_shot(&match))goto done;shot=false;power=.25;if(practice){match.current_player=0;match.phase=KB_PHASE_AIM;}
     if(match.last_resolution.foul!=KB_FOUL_NONE)gpu_queue(&audio_frame,match.last_resolution.foul==KB_FOUL_SCRATCH?KB_AUDIO_CUE_SCRATCH:KB_AUDIO_CUE_FOUL,1000);
     if(match.phase==KB_PHASE_GAME_OVER)gpu_queue(&audio_frame,match.last_resolution.winner==0?KB_AUDIO_CUE_WIN:KB_AUDIO_CUE_LOSS,1000);else if(match.current_player!=previous_player)gpu_queue(&audio_frame,KB_AUDIO_CUE_TURN,900);kb_audio_runtime_flush(&audio,audio_ready,&audio_frame);
-    if(match.phase==KB_PHASE_BALL_IN_HAND){candidate=(kb_vec3){0,-.64,world.profile.ball_radius};if(!cue_valid(&world,candidate))candidate=(kb_vec3){0,0,world.profile.ball_radius};kb_physics_ball_set(&world,0,candidate);placing=true;}else gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world);
+    if(match.phase==KB_PHASE_BALL_IN_HAND){candidate=(kb_vec3){0,-.64,world.profile.ball_radius};if(!cue_valid(&world,candidate))candidate=(kb_vec3){0,0,world.profile.ball_radius};kb_physics_ball_set(&world,0,candidate);placing=true;}else gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world,content);
     if(!overhead){double target[3]={world.balls[0].position.x,world.balls[0].position.y,world.balls[0].position.z};kb_camera_set_mode(&camera,KB_CAMERA_AIM);kb_camera_set_target(&camera,target);}}
    accum-=UINT64_C(1000000000)/KB_PHYSICS_HZ;}}
   {kb_ui_hud_model hud;if(!kb_ui_hud_from_match(&hud,&match,practice,power,spin_x,spin_y,elevation,called,placing,match.phase==KB_PHASE_PAUSED)||
     !kb_gpu_scene_draw(&scene,&world,kb_gpu_window_width(window),kb_gpu_window_height(window),aim,overhead,!shot,called,show_guide,&hud,controller.help,&settings,controller.setting_row,controller.settings,&pointer)||!kb_gpu_window_swap(window))goto done;}}
     status=0;
-done:kb_gpu_scene_set_camera(NULL);gpu_save_settings(&settings_store,settings_store_ready,&settings);gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world);if(audio_ready)kilix_game_audio_shutdown(&audio);if(settings_store_ready)kilixstate_store_close(&settings_store);if(match_store_ready)kilixstate_store_close(&match_store);kb_gpu_scene_destroy(&scene);kb_gpu_window_destroy(window);return status;}
+done:kb_gpu_scene_set_camera(NULL);gpu_save_settings(&settings_store,settings_store_ready,&settings);gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world,content);if(audio_ready)kilix_game_audio_shutdown(&audio);if(settings_store_ready)kilixstate_store_close(&settings_store);if(match_store_ready)kilixstate_store_close(&match_store);kb_gpu_scene_destroy(&scene);kb_gpu_window_destroy(window);return status;}
+
+int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile)
+{kb_runtime_content content=content_from_profile(profile);return kb_gpu_run_content(practice,&content);}
 
 int kb_gpu_run(bool practice)
 {kb_physics_profile profile=kb_physics_default_profile();return kb_gpu_run_profile(practice,&profile);}
