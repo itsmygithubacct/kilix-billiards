@@ -89,25 +89,34 @@ static void begin_ball_in_hand(kb_live_game *game) {
     game->placing_cue=true;
 }
 
+static bool live_resize(kb_live_game *game,unsigned width,unsigned height) {
+    size_t count;uint32_t *color;float *depth;kb_renderer *renderer;
+    if(!game||width<64||height<64||(size_t)width>SIZE_MAX/(size_t)height)return false;
+    count=(size_t)width*height;color=calloc(count,sizeof(*color));depth=malloc(count*sizeof(*depth));
+    renderer=kb_renderer_create(width,height);
+    if(!color||!depth||!renderer){free(color);free(depth);kb_renderer_destroy(renderer);return false;}
+    free(game->color);free(game->depth);kb_renderer_destroy(game->renderer);
+    game->color=color;game->depth=depth;game->renderer=renderer;game->width=width;game->height=height;return true;
+}
+
 static bool live_start(kilix_game_host *host,void *user) {
-    kb_live_game *game=user; size_t count,loaded=0; uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE];
+    kb_live_game *game=user; size_t loaded=0; uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE];int pixel_width,pixel_height;
     kilix_game_audio_options audio_options; char audio_error[128],data_root[4096]={0}; kilixstate_result result;
-    (void)host;
-    game->width=640; game->height=400; count=(size_t)game->width*game->height;
-    game->color=calloc(count,sizeof(*game->color));
-    game->depth=malloc(count*sizeof(*game->depth));
+    pixel_width=kittyts_width(kilix_game_host_terminal(host));pixel_height=kittyts_height(kilix_game_host_terminal(host));
+    if(pixel_width<64)pixel_width=640;
+    if(pixel_height<64)pixel_height=400;
     game->aim=0.25; game->power=0.25;
     kb_camera_init(&game->camera);
     game->camera.target[0]=0.0;game->camera.target[1]=0.0;game->camera.target[2]=0.0;
     game->camera.distance=3.18;game->camera.yaw=2.225;game->camera.pitch=0.546;
     kb_camera_update(&game->camera,0.0);
-    game->renderer=kb_renderer_create(game->width,game->height);kb_settings_default(&game->settings);
+    if(!live_resize(game,(unsigned)pixel_width,(unsigned)pixel_height))return false;
+    kb_settings_default(&game->settings);
     game->settings_store_ready=kb_settings_store_open(&game->settings_store,NULL)==KILIXSTATE_OK;
     if(game->settings_store_ready){result=kilixstate_load(&game->settings_store,bytes,sizeof(bytes),&loaded);
         if(result==KILIXSTATE_OK)(void)kb_settings_decode(bytes,loaded,&game->settings);}
     game->show_controls=true;game->called_pocket=0;
-    if(game->color==NULL||game->depth==NULL||game->renderer==NULL||
-       !kb_game_begin(&game->world,&game->match,UINT64_C(1337))){
+    if(!kb_game_begin(&game->world,&game->match,UINT64_C(1337))){
         kb_renderer_destroy(game->renderer);free(game->depth);free(game->color);
         game->renderer=NULL;game->depth=NULL;game->color=NULL;return false;
     }
@@ -170,8 +179,8 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
             game->placing_cue=false;(void)kb_match_place_cue_ball(&game->match);(void)save_match(game);}
         return;
     }
-    if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim-=0.0025;
-    else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=0.0025;
+    if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim+=kb_ui_aim_step(true);
+    else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=kb_ui_aim_step(false);
     else if(key->key=='c'||key->key=='C')kb_camera_orbit(&game->camera,-0.10,0.0);
     else if(key->key=='v'||key->key=='V')kb_camera_orbit(&game->camera,0.10,0.0);
     else if(key->key=='w'||key->key=='W')kb_camera_orbit(&game->camera,0.0,0.07);
@@ -225,11 +234,18 @@ static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
 }
 
 static bool live_render(kilix_game_host *host,void *user,double alpha) {
-    kb_live_game *game=user; kb_render_state state; (void)alpha;
+    kb_live_game *game=user; kb_render_state state;kb_ui_hud_model hud_model;int resized_width=0,resized_height=0;(void)alpha;
+    if(kittyts_check_resize(kilix_game_host_terminal(host),&resized_width,&resized_height)){
+       if(resized_width<64)resized_width=64;
+       if(resized_height<64)resized_height=64;
+       if(!live_resize(game,(unsigned)resized_width,(unsigned)resized_height))return false;
+    }
     (void)snprintf(game->status,sizeof(game->status),"%s  CALLED POCKET %u%s",
         game->practice?"PRACTICE":"LOCAL 8-BALL",game->called_pocket+1u,
         game->placing_cue?"  BALL IN HAND":"");
-    state=(kb_render_state){.match=&game->match,.aim_turns=game->aim,
+    if(!kb_ui_hud_from_match(&hud_model,&game->match,game->practice,game->power,game->spin_x,game->spin_y,
+       game->called_pocket,game->placing_cue,game->match.phase==KB_PHASE_PAUSED))return false;
+    state=(kb_render_state){.match=&game->match,.hud=&hud_model,.aim_turns=game->aim,
         .power=game->power,.spin_x=game->spin_x,.spin_y=game->spin_y,
         .camera=game->overhead?KB_RENDER_CAMERA_OVERHEAD:KB_RENDER_CAMERA_AIM,
         .camera_view=&game->camera,
@@ -259,8 +275,8 @@ int kb_terminal_run(bool practice) {
     game.practice=practice;
     kilix_game_host_options_init(&options);
     options.clock.step_ns=INT64_C(1000000000)/KB_PHYSICS_HZ;
-    options.clock.max_steps_per_frame=16; options.terminal.framebuffer.min_width=640;
-    options.terminal.framebuffer.min_height=400; options.terminal.framebuffer.max_width=640;
-    options.terminal.framebuffer.max_height=400;
+    options.clock.max_steps_per_frame=16; options.terminal.framebuffer.min_width=64;
+    options.terminal.framebuffer.min_height=64; options.terminal.framebuffer.max_width=4096;
+    options.terminal.framebuffer.max_height=2160;
     return kilix_game_host_run(&host,&options,&callbacks,&game);
 }

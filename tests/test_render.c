@@ -34,7 +34,7 @@ int main(void) {
     kb_renderer *renderer;
     kb_render_state state={0};
     uint64_t normal_hash,called_hash,placing_hash,paused_hash,overhead_hash;
-    uint64_t low_power_hash,solid_hash,stripe_hash,help_hash;
+    uint64_t low_power_hash,solid_hash,stripe_hash,eight_hash,help_hash;
 
     assert(storage&&depth_storage);
     pixels=storage+1;depth=depth_storage+1;
@@ -82,14 +82,21 @@ int main(void) {
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&low_power_hash);
     assert(low_power_hash!=normal_hash); /* Cue visibly draws back with power. */
 
-    {kb_physics_world solids=world,stripes=world;unsigned i;
-     for(i=1;i<KB_MAX_BALLS;++i){solids.balls[i].active=false;stripes.balls[i].active=false;}
+    {kb_physics_world solids=world,stripes=world,eight=world;unsigned i;
+     for(i=1;i<KB_MAX_BALLS;++i){solids.balls[i].active=false;stripes.balls[i].active=false;eight.balls[i].active=false;}
      solids.balls[1]=world.balls[1];
      stripes.balls[9]=world.balls[1];stripes.balls[9].id=9;
+     eight.balls[8]=world.balls[1];eight.balls[8].id=8;
+     solids.balls[1].linear_velocity=(kb_vec3){.3,.1,0};
+     stripes.balls[9].linear_velocity=(kb_vec3){.3,.1,0};
+     eight.balls[8].linear_velocity=(kb_vec3){.3,.1,0};
+     assert(kb_physics_step(&solids)&&kb_physics_step(&stripes)&&kb_physics_step(&eight));
      state.show_controls=false;state.status=NULL;
      draw_state(renderer,&solids,&state,pixels,depth,WIDTH,HEIGHT,&solid_hash);
      draw_state(renderer,&stripes,&state,pixels,depth,WIDTH,HEIGHT,&stripe_hash);
-     assert(solid_hash!=stripe_hash); /* Stripe geometry/material is distinct. */
+     draw_state(renderer,&eight,&state,pixels,depth,WIDTH,HEIGHT,&eight_hash);
+     assert(solid_hash!=stripe_hash&&solid_hash!=eight_hash&&stripe_hash!=eight_hash);
+     /* Motion and orientation changes must not erase ball identity. */
     }
 
     assert(storage[0]==color_guard&&storage[count+1u]==color_guard);
@@ -98,6 +105,12 @@ int main(void) {
     assert(!kb_renderer_draw(renderer,&world,&state,pixels,depth,WIDTH+1u,HEIGHT));
     assert(!kb_renderer_draw(renderer,&world,&state,pixels,depth,63u,HEIGHT));
     assert(!kb_renderer_draw(NULL,&world,&state,pixels,depth,WIDTH,HEIGHT));
+
+    {enum{WIDE_WIDTH=640,WIDE_HEIGHT=360};size_t wide_count=(size_t)WIDE_WIDTH*WIDE_HEIGHT;
+     uint32_t*wide_pixels=malloc(wide_count*sizeof(*wide_pixels));float*wide_depth=malloc(wide_count*sizeof(*wide_depth));
+     kb_renderer*wide_renderer=kb_renderer_create(WIDE_WIDTH,WIDE_HEIGHT);assert(wide_pixels&&wide_depth&&wide_renderer);
+     assert(kb_renderer_draw(wide_renderer,&world,&state,wide_pixels,wide_depth,WIDE_WIDTH,WIDE_HEIGHT));
+     kb_renderer_destroy(wide_renderer);free(wide_depth);free(wide_pixels);}
 
     kb_renderer_destroy(renderer);free(depth_storage);free(storage);
     return 0;

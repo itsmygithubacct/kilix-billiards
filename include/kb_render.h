@@ -4,6 +4,7 @@
 #include "kb_physics.h"
 #include "kb_match.h"
 #include "kb_camera.h"
+#include "kb_ui.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -11,6 +12,7 @@
 typedef enum kb_render_camera_mode { KB_RENDER_CAMERA_AIM=0, KB_RENDER_CAMERA_OVERHEAD } kb_render_camera_mode;
 typedef struct kb_render_state {
     const kb_match *match;
+    const kb_ui_hud_model *hud;
     double aim_turns, power, spin_x, spin_y;
     kb_render_camera_mode camera;
     const kb_camera *camera_view;

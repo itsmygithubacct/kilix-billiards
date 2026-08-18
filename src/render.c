@@ -2,6 +2,7 @@
 
 #include "kr3d.h"
 #include "kb_table.h"
+#include "soft_raster.h"
 
 #include <limits.h>
 #include <math.h>
@@ -154,33 +155,24 @@ static void rect(uint32_t *p,unsigned w,unsigned h,int x,int y,int rw,int rh,uin
  if(xx>=0&&xx<(int)w)p[(unsigned)yy*w+(unsigned)xx]=c;
 }
 
-/* Deliberately tiny, high-contrast HUD font: 3 columns by 5 rows. */
-static uint16_t glyph(char c){
- static const uint16_t num[10]={0x7b6f,0x2492,0x73e7,0x79e7,0x4bc9,0x79cf,0x7bcf,0x4927,0x7bef,0x79ef};
- if(c>='0'&&c<='9')return num[c-'0'];
- if(c>='a'&&c<='z')c=(char)(c-32);
- switch(c){case'A':return 0x5bef;case'B':return 0x6bae;case'C':return 0x7247;case'D':return 0x6b6e;
- case'E':return 0x73cf;case'F':return 0x13cf;case'G':return 0x7a47;case'H':return 0x5bed;case'I':return 0x7497;
- case'J':return 0x3a49;case'K':return 0x5bad;case'L':return 0x7249;case'M':return 0x5ffd;case'N':return 0x5ffd;
- case'O':return 0x7b6f;case'P':return 0x13ef;case'Q':return 0x6f6f;case'R':return 0x5bef;case'S':return 0x79cf;
- case'T':return 0x2497;case'U':return 0x7b6d;case'V':return 0x2b6d;case'W':return 0x7fed;case'X':return 0x5aad;
- case'Y':return 0x24ad;case'Z':return 0x73a7;case'-':return 0x01c0;default:return 0;}
-}
 static void label(uint32_t *p,unsigned w,unsigned h,int x,int y,const char *s,uint32_t c,int z){
- for(;*s;++s,x+=4*z){uint16_t g=glyph(*s);int a,b;for(a=0;a<3;++a)for(b=0;b<5;++b)
- if(g&(1u<<(b*3+a)))rect(p,w,h,x+a*z,y+b*z,z,z,c);}
+ int scale=z>=3?2:1;for(;*s;++s,x+=sr_font_advance(SR_FONT_COMPACT_7X14)*scale){const uint8_t*g=sr_font_glyph_in(SR_FONT_COMPACT_7X14,(unsigned char)*s);int a,b,xx,yy;
+ if(!g)continue;
+ for(b=0;b<sr_font_height(SR_FONT_COMPACT_7X14);++b)for(a=0;a<8;++a)if(g[b]&(uint8_t)(0x80u>>(unsigned)a))
+ for(yy=0;yy<scale;++yy)for(xx=0;xx<scale;++xx)rect(p,w,h,x+a*scale+xx,y+b*scale+yy,1,1,c);}
 }
 static const char *foul_text(kb_foul f){switch(f){case KB_FOUL_NO_CONTACT:return"NO CONTACT";
  case KB_FOUL_WRONG_FIRST_BALL:return"WRONG BALL";case KB_FOUL_NO_RAIL_OR_POCKET:return"NO RAIL";
  case KB_FOUL_SCRATCH:return"SCRATCH";case KB_FOUL_ILLEGAL_BREAK:return"ILLEGAL BREAK";
  case KB_FOUL_INVALID_AUTHORITY:return"INVALID SHOT";default:return"";}}
 static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
- char b[64];const kb_match*m=s?s->match:NULL;double power=s?s->power:0;int n;
+ char b[96];const kb_match*m=s?s->match:NULL;const kb_ui_hud_model*u=s?s->hud:NULL;double power=s?s->power:0;int n;
  if(power<0)power=0;
  if(power>1)power=1;
  n=(int)(power*116);
  rect(p,w,h,0,0,(int)w,26,rgba(7,9,14));
- if(m)snprintf(b,sizeof(b),"PLAYER %u  SHOT %u",m->current_player+1u,m->shot_number+1u);
+ if(u)snprintf(b,sizeof(b),"%s  PLAYER %u",u->practice?"PRACTICE":"LOCAL 8 BALL",u->current_player+1u);
+ else if(m)snprintf(b,sizeof(b),"PLAYER %u  SHOT %u",m->current_player+1u,m->shot_number+1u);
  else snprintf(b,sizeof(b),"KILIX BILLIARDS");
  label(p,w,h,10,7,b,rgba(244,242,222),2);
  rect(p,w,h,(int)w-132,7,120,13,rgba(38,42,48));rect(p,w,h,(int)w-130,9,n,9,
@@ -190,10 +182,17 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
    label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  P PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
    if(!s->placing_cue)label(p,w,h,(int)w/2-64,(int)h-24,"C V ORBIT  W S HEIGHT  TAB TOP",rgba(168,205,196),1);
  }
- if(s&&s->status)label(p,w,h,10,33,s->status,rgba(255,220,80),1);
- if(m&&m->last_resolution.foul){snprintf(b,sizeof(b),"FOUL %s",foul_text(m->last_resolution.foul));
- rect(p,w,h,(int)w/2-80,33,160,18,rgba(105,22,27));label(p,w,h,(int)w/2-70,39,b,rgba(255,235,220),1);}
- if(m&&m->phase==KB_PHASE_GAME_OVER){snprintf(b,sizeof(b),"PLAYER %u WINS",m->last_resolution.winner+1u);
+ if(s&&s->status&&!u)label(p,w,h,10,33,s->status,rgba(255,220,80),1);
+ if(u){const char*g0=u->group[0]==KB_GROUP_SOLIDS?"SOLIDS":u->group[0]==KB_GROUP_STRIPES?"STRIPES":"OPEN";
+  const char*g1=u->group[1]==KB_GROUP_SOLIDS?"SOLIDS":u->group[1]==KB_GROUP_STRIPES?"STRIPES":"OPEN";
+  snprintf(b,sizeof(b),"P1 %s %s  P2 %s %s",g0,u->group[0]!=KB_GROUP_OPEN&&u->remaining[0]==0?"ON THE 8":"",
+    g1,u->group[1]!=KB_GROUP_OPEN&&u->remaining[1]==0?"ON THE 8":"");label(p,w,h,10,37,b,rgba(190,225,207),1);
+  if(u->group[0]!=KB_GROUP_OPEN){snprintf(b,sizeof(b),"REMAINING %u %u",u->remaining[0],u->remaining[1]);label(p,w,h,10,53,b,rgba(190,225,207),1);}}
+ if(m&&m->last_resolution.foul){snprintf(b,sizeof(b),"FOUL %s  BALL IN HAND P%u",foul_text(m->last_resolution.foul),m->current_player+1u);
+ rect(p,w,h,(int)w/2-118,33,236,18,rgba(105,22,27));label(p,w,h,(int)w/2-108,39,b,rgba(255,235,220),1);}
+ if(u&&u->game_over){snprintf(b,sizeof(b),"PLAYER %u WINS",u->winner+1u);
+ rect(p,w,h,(int)w/2-110,(int)h/2-26,220,52,rgba(7,9,14));label(p,w,h,(int)w/2-82,(int)h/2-10,b,rgba(255,220,65),2);}
+ else if(m&&m->phase==KB_PHASE_GAME_OVER){snprintf(b,sizeof(b),"PLAYER %u WINS",m->last_resolution.winner+1u);
  rect(p,w,h,(int)w/2-110,(int)h/2-26,220,52,rgba(7,9,14));label(p,w,h,(int)w/2-82,(int)h/2-10,b,rgba(255,220,65),2);}
  if(s&&s->placing_cue){rect(p,w,h,(int)w/2-112,58,224,24,rgba(16,60,92));
  label(p,w,h,(int)w/2-94,66,"BALL IN HAND  PLACE CUE",rgba(235,247,255),1);}
@@ -233,11 +232,10 @@ static void ball_badges(uint32_t *p,unsigned w,unsigned h,const kb_physics_world
    visible[i]=screen_point(clip,(kr3d_vec3){(float)world->balls[i].position.x,
      (float)world->balls[i].position.y,(float)(world->balls[i].position.z+world->profile.ball_radius*.55)},w,h,&px[i],&py[i]);
  for(i=1;i<KB_MAX_BALLS;++i)if(world->balls[i].active&&!world->balls[i].pocketed){
-   int x=px[i],y=py[i],xx,yy;char b[3];bool crowded=false;if(!visible[i])continue;
+   int x=px[i],y=py[i];char b[3];bool crowded=false;if(!visible[i])continue;
    for(j=1;j<KB_MAX_BALLS;++j)if(j!=i&&visible[j]){int dx=x-px[j],dy=y-py[j];if(dx*dx+dy*dy<100){crowded=true;break;}}
    if(crowded)continue;
-   for(yy=-4;yy<=4;++yy)for(xx=-4;xx<=4;++xx)if(xx*xx+yy*yy<=16)rect(p,w,h,x+xx,y+yy,1,1,rgba(247,245,230));
-   snprintf(b,sizeof(b),"%u",i);label(p,w,h,x-(i>9?3:1),y-2,b,rgba(10,10,14),1);
+   snprintf(b,sizeof(b),"%u",i);label(p,w,h,x+4,y-8,b,rgba(247,245,230),1);
  }
 }
 
