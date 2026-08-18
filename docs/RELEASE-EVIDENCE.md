@@ -88,6 +88,12 @@ semantics, qualitative outcomes, and reviewed final authority hashes.
 - Run scalar and GL contact-sheet review on the same named scene and release
   revision. Semantic probes intentionally do not require pixel identity.
 
+`make contact-sheet` produces provenance-bound `scalar/aim.ppm` and
+`gl/aim.ppm` artifacts from the same seed-1337 aim state at 640x400, plus
+`SHA256SUMS`. The GL artifact uses the production `kb_gpu_scene` through a real
+surfaceless EGL/OpenGL context; the scalar artifact uses the public named
+`--render-test` command. Reviewers must still inspect both images.
+
 ## Local Kilix 0.2.0 hardware run
 
 On 2026-08-18, game revision `a1a51e3` with SDK provider `8ee2124` was launched

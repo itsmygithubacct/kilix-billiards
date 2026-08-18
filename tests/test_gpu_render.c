@@ -13,6 +13,7 @@
 #include <math.h>
 #include <stdint.h>
 #include <inttypes.h>
+#include <string.h>
 #include <time.h>
 
 #define CHECK(x) do{if(!(x)){fprintf(stderr,"FAIL %s:%d: %s\n",__FILE__,__LINE__,#x);goto done;}}while(0)
@@ -74,7 +75,17 @@ static bool render_size(kr3d_gl_device*d,kr3d_mesh_handle table,
            result.depth[corner]>.99f;
 }
 
-int main(void)
+static bool write_ppm(const char *path,const kr3d_frame_result *frame){
+    FILE *stream=fopen(path,"wb");if(!stream)return false;
+    if(fprintf(stream,"P6\n%u %u\n255\n",frame->width,frame->height)<0){fclose(stream);return false;}
+    for(size_t i=0;i<(size_t)frame->width*frame->height;++i){
+        uint32_t pixel=frame->color[i];uint8_t rgb[3]={(uint8_t)pixel,(uint8_t)(pixel>>8u),(uint8_t)(pixel>>16u)};
+        if(fwrite(rgb,1,sizeof rgb,stream)!=sizeof rgb){fclose(stream);return false;}
+    }
+    return fclose(stream)==0;
+}
+
+int main(int argc,char **argv)
 {
     EGLDisplay display=EGL_NO_DISPLAY;EGLContext context=EGL_NO_CONTEXT;
     EGLSurface surface=EGL_NO_SURFACE;kr3d_gl_device*device=NULL;int status=EXIT_FAILURE;
@@ -90,14 +101,15 @@ int main(void)
       EGL_RENDERABLE_TYPE,EGL_OPENGL_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,
       EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};
     EGLConfig config;EGLint count=0;CHECK(eglChooseConfig(display,config_attributes,&config,1,&count)&&count==1);
-    const EGLint surface_attributes[]={EGL_WIDTH,257,EGL_HEIGHT,193,EGL_NONE};
+    const EGLint surface_attributes[]={EGL_WIDTH,640,EGL_HEIGHT,400,EGL_NONE};
     surface=eglCreatePbufferSurface(display,config,surface_attributes);CHECK(surface!=EGL_NO_SURFACE);
     const EGLint context_attributes[]={EGL_CONTEXT_MAJOR_VERSION,3,EGL_CONTEXT_MINOR_VERSION,3,
       EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
     context=eglCreateContext(display,config,EGL_NO_CONTEXT,context_attributes);CHECK(context!=EGL_NO_CONTEXT);
     CHECK(eglMakeCurrent(display,surface,surface,context));
     {kb_gpu_scene invalid={0};kb_gpu_failure failure;CHECK(!kb_gpu_scene_init(&invalid,0u,193u,true));failure=kb_gpu_scene_get_failure(&invalid);CHECK(failure.stage==KB_GPU_FAILURE_SCENE_INIT&&failure.message[0]);kb_gpu_scene_destroy(&invalid);}
-    CHECK(kb_game_begin(&world,&match,UINT64_C(1337)));authority=kb_physics_hash(&world);kb_camera_init(&camera);kb_camera_update(&camera,0);kb_settings_default(&settings);kb_pointer_init(&pointer);CHECK(kb_ui_hud_from_match(&hud,&match,false,.25,0,0,0,0,false,false));CHECK(kb_gpu_scene_init(&production,257,193,true));kb_gpu_scene_set_camera(&production,&camera);CHECK(!kb_gpu_scene_draw(&production,&world,0u,64u,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_FRAME_BEGIN);{kr3d_mesh_handle saved=production.cube;production.cube=0;CHECK(!kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_DRAW_SUBMIT);production.cube=saved;}CHECK(kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_NONE);CHECK(kb_gpu_scene_result(&production)->color&&kb_gpu_scene_result(&production)->depth);CHECK(kb_gpu_scene_draw(&production,&world,127,73,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_draw(&production,&world,257,193,.25,true,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_physics_hash(&world)==authority);{const kr3d_frame_result*r=kb_gpu_scene_result(&production);size_t center=(size_t)(r->height/2u)*r->width+r->width/2u;CHECK(r->submitted_triangles>1000u&&r->color[center]!=UINT32_C(0xff0c0c0b)&&r->depth[center]<1.0f);}
+    CHECK(kb_game_begin(&world,&match,UINT64_C(1337)));authority=kb_physics_hash(&world);kb_camera_init(&camera);camera.target[0]=0;camera.target[1]=0;camera.target[2]=0;camera.distance=3.18;camera.yaw=2.225;camera.pitch=.546;kb_camera_update(&camera,0);kb_settings_default(&settings);kb_pointer_init(&pointer);CHECK(kb_ui_hud_from_match(&hud,&match,false,.25,0,0,0,0,false,false));CHECK(kb_gpu_scene_init(&production,640,400,true));kb_gpu_scene_set_camera(&production,&camera);CHECK(!kb_gpu_scene_draw(&production,&world,0u,64u,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_FRAME_BEGIN);{kr3d_mesh_handle saved=production.cube;production.cube=0;CHECK(!kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_DRAW_SUBMIT);production.cube=saved;}CHECK(kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_NONE);CHECK(kb_gpu_scene_result(&production)->color&&kb_gpu_scene_result(&production)->depth);CHECK(kb_gpu_scene_draw(&production,&world,127,73,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_draw(&production,&world,257,193,.25,true,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_physics_hash(&world)==authority);{const kr3d_frame_result*r=kb_gpu_scene_result(&production);size_t center=(size_t)(r->height/2u)*r->width+r->width/2u;CHECK(r->submitted_triangles>1000u&&r->color[center]!=UINT32_C(0xff0c0c0b)&&r->depth[center]<1.0f);}
+    if(argc==3){char path[4096];CHECK(strcmp(argv[2],"aim")==0&&snprintf(path,sizeof path,"%s/aim.ppm",argv[1])>0);CHECK(kb_ui_hud_from_match(&hud,&match,false,.55,.2,-.1,.15,5,false,false));CHECK(kb_gpu_scene_draw(&production,&world,640,400,.55,false,true,5,true,&hud,false,&settings,0,false,&pointer));CHECK(write_ppm(path,kb_gpu_scene_result(&production)));printf("wrote %s scene=aim backend=gl hash=%016" PRIx64 "\n",path,authority);}
     {kb_camera degenerate=camera;degenerate.target[0]=degenerate.position[0];degenerate.target[1]=degenerate.position[1];degenerate.target[2]=degenerate.position[2];kb_gpu_scene_set_camera(&production,&degenerate);CHECK(!kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_FRAME_BEGIN);kb_gpu_scene_set_camera(&production,&camera);CHECK(kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_get_failure(&production).stage==KB_GPU_FAILURE_NONE);}
     {uint64_t normal,scaled,contrast;const kr3d_frame_result*r;
      CHECK(kb_gpu_scene_draw(&production,&world,257,193,.25,false,true,0,true,&hud,true,&settings,0,false,&pointer));r=kb_gpu_scene_result(&production);normal=image_hash(r->color,(size_t)r->width*r->height);

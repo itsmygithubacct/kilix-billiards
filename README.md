@@ -68,6 +68,7 @@ make test-physics     # calibrated physics and invariant checks
 make test-rules       # 8-ball rules and match transitions
 make test-replay      # replay verification and malformed-input checks
 make test-render      # scalar, texture, and optional Mesa GL rendering
+make contact-sheet    # named scalar/production-GL aim evidence and hashes
 make test-platform    # backend selection and platform event seams
 make test-assets      # regenerate and byte-compare shipped audio
 make test-clang       # isolated full-suite build using clang

@@ -86,6 +86,7 @@ AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue
 	ball-contact-soft ball-contact-medium ball-contact-hard cushion-soft cushion-medium cushion-hard scratch turn loss \
 	ui-move ui-confirm ambience music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
+CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
 INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \
@@ -252,6 +253,13 @@ analyze:
 
 benchmark: $(BUILD_DIR)/tests/test_performance
 	$(BUILD_DIR)/tests/test_performance
+
+contact-sheet: all $(BUILD_DIR)/tests/test_gpu_render
+	tools/safe-rm-tree.sh "$(CONTACT_SHEET_DIR)"
+	mkdir -p "$(CONTACT_SHEET_DIR)/scalar" "$(CONTACT_SHEET_DIR)/gl"
+	$(BIN) --render-test "$(CONTACT_SHEET_DIR)/scalar" aim --renderer=scalar
+	$(BUILD_DIR)/tests/test_gpu_render "$(CONTACT_SHEET_DIR)/gl" aim
+	sha256sum "$(CONTACT_SHEET_DIR)/scalar/aim.ppm" "$(CONTACT_SHEET_DIR)/gl/aim.ppm" > "$(CONTACT_SHEET_DIR)/SHA256SUMS"
 
 _package: all
 	tools/safe-rm-tree.sh "$(PACKAGE_STAGE)"
