@@ -17,8 +17,9 @@ The production-scene test also renders 1,000 changing-power frames with
 readback disabled. HUD and settings pixels use scene-owned staging buffers; the
 test requires zero allocation/create/destroy deltas and exactly 1,000 bounded
 texture updates. It also creates two scenes with independent copied cameras and
-proves that mutating one cannot change the other's result. The reviewed Mesa
-run for `63594c5` recorded submit p95 of 0.84 ms at 257x193. This is useful CPU
+proves that mutating one cannot change the other's result. The consolidated
+release matrix for the candidate ending at `3a4f5b6` recorded Mesa submit p95
+of 0.397748 ms at 257x193. This is useful CPU
 submission evidence, not release-GPU frame-pacing qualification.
 
 `tests/test_render.c` renders the production scalar billiards scene at 320x200
@@ -63,13 +64,13 @@ before the mandatory stable sort; the test requires matching final fieldwise
 authority hashes. On
 every tick it rejects non-finite or out-of-bounds state, overlap beyond the
 documented solver tolerance, kinetic-energy increase, solver exhaustion, and
-failure to sleep within the shot bound. The reviewed candidate result at
-`a916587` is `property commands=10000 hash=2be5e550c9883237 status=ok`.
+failure to sleep within the shot bound. The reviewed final campaign result is
+`property commands=10000 hash=2be5e550c9883237 status=ok`.
 
 `tests/test_fuzz_smoke.c` runs bounded deterministic mutation and truncation
 corpora through replay/save codecs, the physics profile parser, both canonical
 rules/table manifest parsers, and
-transactional CLI parsing. `tests/test_scenarios.c` loads nine versioned,
+transactional CLI parsing. `tests/test_scenarios.c` loads 19 versioned,
 human-readable fixtures that pin physics identity, command, journal/resolution
 semantics, qualitative outcomes, and reviewed final authority hashes.
 
@@ -93,6 +94,19 @@ The same deterministic run corrupts a packaged executable without updating its
 manifest and injects an interruption after validation but before publication.
 Both operations must fail while the prior `current` target remains unchanged.
 Temporary roots are removed through the repository's guarded cleanup helper.
+That helper resolves targets before deletion, accepts only strict descendants
+of the repository or configured temporary root, rejects either root itself and
+repository ancestors, and is covered by `tools/test-safe-rm-tree.sh`.
+
+The final consolidated `make release-check` passed portable and GPU normal
+tests, ASan/UBSan, strict warning analysis, deterministic packages, installed
+execution from `/`, asset/audio regeneration, uninstall safety, the 10,000-shot
+property campaign, bounded fuzz smoke, benchmark budgets, and atomic package
+lifecycle. `test-build-lane-isolation` additionally proved sanitizer and
+analysis builds cannot contaminate the normal binary. Because the system Clang
+package was not installed, Debian Clang 19.1.7 was extracted into a
+repository-owned build directory; the complete GPU-enabled `test-clang` lane,
+including production Mesa rendering and self-tests, passed with it.
 
 ## Release qualification evidence
 
