@@ -3,6 +3,7 @@
 
 #include "kb_match.h"
 #include "kb_physics.h"
+#include "kb_content.h"
 #include "kilix_state.h"
 
 #include <stdbool.h>
@@ -10,7 +11,7 @@
 #include <stdint.h>
 
 #define KB_SETTINGS_VERSION 2u
-#define KB_MATCH_SAVE_VERSION 1u
+#define KB_MATCH_SAVE_VERSION 2u
 #define KB_SETTINGS_ENCODED_SIZE 20u
 #define KB_MATCH_SAVE_MAX_SIZE 4096u
 
@@ -33,6 +34,14 @@ bool kb_match_save_encode(const kb_match *match, const kb_physics_world *world,
                           uint8_t *dst, size_t capacity, size_t *written);
 bool kb_match_save_decode(const uint8_t *src, size_t size, kb_match *match,
                           kb_physics_world *world);
+bool kb_match_save_encode_content(const kb_match *match,
+                                  const kb_physics_world *world,
+                                  const kb_runtime_content *content,
+                                  uint8_t *dst, size_t capacity,
+                                  size_t *written);
+bool kb_match_save_decode_content(const uint8_t *src, size_t size,
+                                  const kb_runtime_content *expected_content,
+                                  kb_match *match, kb_physics_world *world);
 
 /* Crash-safe convenience stores. base_directory may be NULL for XDG storage. */
 kilixstate_result kb_settings_store_open(kilixstate_store *store,

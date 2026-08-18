@@ -1,4 +1,5 @@
 #include "kb_persist.h"
+#include "kb_profile.h"
 #include "kilix_state_codec.h"
 
 #include <math.h>
@@ -6,6 +7,30 @@
 
 #define KB_SETTINGS_MAGIC 0x4b425354u /* KBST */
 #define KB_MATCH_MAGIC 0x4b424d53u /* KBMS */
+
+static bool content_valid(const kb_runtime_content *c) {
+    return c && kb_physics_profile_valid(&c->physics) &&
+           kb_rules_profile_valid(&c->rules) && kb_table_profile_valid(&c->table) &&
+           c->physics_id == kb_physics_profile_hash(&c->physics) &&
+           c->rules_id == kb_rules_profile_hash(&c->rules) &&
+           c->table_id == kb_table_profile_hash(&c->table) &&
+           c->compatibility_id == kb_content_compatibility_id(
+               c->physics_id, c->rules_id, c->table_id);
+}
+
+static kb_runtime_content default_content(void) {
+    kb_runtime_content c;
+    memset(&c, 0, sizeof(c));
+    c.physics = kb_physics_default_profile();
+    c.rules = kb_rules_default_profile();
+    c.table = kb_table_default_profile();
+    c.physics_id = kb_physics_profile_hash(&c.physics);
+    c.rules_id = kb_rules_profile_hash(&c.rules);
+    c.table_id = kb_table_profile_hash(&c.table);
+    c.compatibility_id = kb_content_compatibility_id(
+        c.physics_id, c.rules_id, c.table_id);
+    return c;
+}
 
 static bool write_f64(kilixstate_writer *w, double value) {
     uint64_t bits = 0;
@@ -161,16 +186,23 @@ static bool read_profile(kilixstate_reader *r, kb_physics_profile *p) {
            read_f64(r, &p->correction_cap) && kb_physics_profile_valid(p);
 }
 
-bool kb_match_save_encode(const kb_match *m, const kb_physics_world *world,
-                          uint8_t *dst, size_t cap, size_t *written) {
+bool kb_match_save_encode_content(const kb_match *m, const kb_physics_world *world,
+                                  const kb_runtime_content *content,
+                                  uint8_t *dst, size_t cap, size_t *written) {
     kilixstate_writer w;
     size_t i;
     if (written) *written = 0;
-    if (!m || !world || !dst || !written || !kb_physics_world_valid(world) ||
+    if (!m || !world || !dst || !written || !content_valid(content) ||
+        !kb_physics_world_valid(world) ||
+        kb_physics_profile_hash(&world->profile) != content->physics_id ||
         m->phase == KB_PHASE_SHOT_IN_MOTION || m->phase == KB_PHASE_RESOLVE_SHOT) return false;
     kilixstate_writer_init(&w, dst, cap);
     if (!kilixstate_write_u32(&w, KB_MATCH_SAVE_VERSION) ||
-        !kilixstate_write_u32(&w, KB_MATCH_MAGIC) || !write_match(&w, m) ||
+        !kilixstate_write_u32(&w, KB_MATCH_MAGIC) ||
+        !kilixstate_write_u64(&w, content->compatibility_id) ||
+        !kilixstate_write_u64(&w, content->physics_id) ||
+        !kilixstate_write_u64(&w, content->rules_id) ||
+        !kilixstate_write_u64(&w, content->table_id) || !write_match(&w, m) ||
         !write_profile(&w, &world->profile) || !kilixstate_write_u64(&w, world->tick)) return false;
     for (i = 0; i < KB_MAX_BALLS; ++i) {
         const kb_ball *b = &world->balls[i];
@@ -189,20 +221,45 @@ bool kb_match_save_encode(const kb_match *m, const kb_physics_world *world,
     return true;
 }
 
-bool kb_match_save_decode(const uint8_t *src, size_t size, kb_match *m,
-                          kb_physics_world *world) {
+bool kb_match_save_encode(const kb_match *m, const kb_physics_world *world,
+                          uint8_t *dst, size_t cap, size_t *written) {
+    kb_runtime_content content = default_content();
+    return kb_match_save_encode_content(m, world, &content, dst, cap, written);
+}
+
+bool kb_match_save_decode_content(const uint8_t *src, size_t size,
+                                  const kb_runtime_content *expected,
+                                  kb_match *m, kb_physics_world *world) {
     kilixstate_reader r;
     kb_match tm;
     kb_physics_world tw;
     uint32_t version, magic;
+    uint64_t compatibility = 0, physics = 0, rules = 0, table = 0;
     size_t i;
-    if (!src || !m || !world || size > KB_MATCH_SAVE_MAX_SIZE) return false;
+    if (!src || !m || !world || !content_valid(expected) ||
+        size > KB_MATCH_SAVE_MAX_SIZE) return false;
     memset(&tw, 0, sizeof(tw));
     kilixstate_reader_init(&r, src, size);
-    if (!kilixstate_read_u32(&r, &version) || version != KB_MATCH_SAVE_VERSION ||
-        !kilixstate_read_u32(&r, &magic) || magic != KB_MATCH_MAGIC ||
+    if (!kilixstate_read_u32(&r, &version) || (version != 1u && version != KB_MATCH_SAVE_VERSION) ||
+        !kilixstate_read_u32(&r, &magic) || magic != KB_MATCH_MAGIC) return false;
+    if (version == KB_MATCH_SAVE_VERSION) {
+        if (!kilixstate_read_u64(&r, &compatibility) ||
+            !kilixstate_read_u64(&r, &physics) ||
+            !kilixstate_read_u64(&r, &rules) ||
+            !kilixstate_read_u64(&r, &table) || !compatibility || !physics ||
+            !rules || !table ||
+            compatibility != kb_content_compatibility_id(physics, rules, table) ||
+            compatibility != expected->compatibility_id ||
+            physics != expected->physics_id || rules != expected->rules_id ||
+            table != expected->table_id) return false;
+    } else {
+        kb_runtime_content defaults = default_content();
+        if (expected->compatibility_id != defaults.compatibility_id) return false;
+    }
+    if (
         !read_match(&r, &tm) || !read_profile(&r, &tw.profile) ||
         !kilixstate_read_u64(&r, &tw.tick)) return false;
+    if (kb_physics_profile_hash(&tw.profile) != expected->physics_id) return false;
     for (i = 0; i < KB_MAX_BALLS; ++i) {
         kb_ball *b = &tw.balls[i];
         double *values[] = {&b->position.x, &b->position.y, &b->position.z,
@@ -221,6 +278,12 @@ bool kb_match_save_decode(const uint8_t *src, size_t size, kb_match *m,
     *m = tm;
     *world = tw;
     return true;
+}
+
+bool kb_match_save_decode(const uint8_t *src, size_t size, kb_match *m,
+                          kb_physics_world *world) {
+    kb_runtime_content content = default_content();
+    return kb_match_save_decode_content(src, size, &content, m, world);
 }
 
 static kilixstate_result open_store(kilixstate_store *store, const char *base,
