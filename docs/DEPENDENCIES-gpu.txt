@@ -9,6 +9,6 @@ Runtime dependencies:
   - xkbcommon
 
 Build-time dependencies additionally include wayland-protocols, wayland-scanner,
-pkg-config, a C11 compiler, make, tar, gzip, binutils (for readelf validation),
-and the vendored Kilix Game SDK.
+pkg-config, a C11 compiler, make, tar, gzip, coreutils (including sha256sum and
+realpath), binutils (for readelf validation), and the vendored Kilix Game SDK.
 The scalar Kitty renderer remains available through --backend scalar.

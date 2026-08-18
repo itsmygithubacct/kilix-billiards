@@ -61,6 +61,14 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
+TEST_FAST_NAMES = test_actions test_audio test_camera test_cli test_controller test_game \
+	test_paths test_persist test_pointer test_profile test_ui
+TEST_PHYSICS_NAMES = test_physics test_performance
+TEST_RULES_NAMES = test_rules
+TEST_REPLAY_NAMES = test_replay_verify
+TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render
+TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
+test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
 DOC_FILES = README.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
 PACKAGE_VERSION = 0.2.0
 PACKAGE_FLAVOR ?= portable
@@ -74,6 +82,16 @@ INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
 AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
 AUDIO_NAMES = break ball-contact cushion pocket foul win
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
+INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
+INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
+	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \
+	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
+	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
+	$(addprefix $(patsubst /%,%,$(gamesdatadir))/assets/audio/,$(notdir $(AUDIO_ASSETS))) \
+	$(addprefix $(patsubst /%,%,$(docdir))/,$(notdir $(DOC_FILES))) \
+	$(patsubst /%,%,$(docdir))/LICENSE \
+	$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6
+CLANG ?= clang
 
 .DEFAULT_GOAL := all
 
@@ -117,17 +135,45 @@ generate-audio: $(AUDIO_GENERATOR)
 	$(AUDIO_GENERATOR) assets/audio
 
 check-audio: $(AUDIO_GENERATOR) $(AUDIO_ASSETS)
-	rm -rf -- "$(abspath $(BUILD_DIR)/audio-check)"
+	tools/safe-rm-tree.sh "$(abspath $(BUILD_DIR)/audio-check)"
 	$(INSTALL) -d "$(abspath $(BUILD_DIR)/audio-check)"
 	$(AUDIO_GENERATOR) "$(abspath $(BUILD_DIR)/audio-check)"
 	@set -eu; for name in $(AUDIO_NAMES); do \
 		cmp "assets/audio/$$name.wav" "$(abspath $(BUILD_DIR)/audio-check)/$$name.wav"; \
 	done
 
-test: $(TEST_BINS) $(BIN)
-	@set -eu; for test_bin in $(TEST_BINS); do "$$test_bin"; done
+test-fast: $(call test_bins,$(TEST_FAST_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-physics: $(call test_bins,$(TEST_PHYSICS_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-rules: $(call test_bins,$(TEST_RULES_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-replay: $(call test_bins,$(TEST_REPLAY_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-render: $(call test_bins,$(TEST_RENDER_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-platform: $(call test_bins,$(TEST_PLATFORM_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
+test-assets: check-audio $(BIN)
+	KILIX_BILLIARDS_DATA_DIR="$(CURDIR)" $(BIN) --asset-check
+
+test: test-fast test-physics test-rules test-replay test-render test-platform $(BIN)
 	$(BIN) --selftest 1337 10
 	@if $(BIN) --selftest 1 0 >/dev/null 2>&1; then exit 1; fi
+
+test-clang:
+	@if command -v "$(CLANG)" >/dev/null 2>&1; then \
+		$(MAKE) CC="$(CLANG)" BUILD_DIR="$(abspath build/clang)" \
+			BIN_DIR="$(abspath bin/clang)" test; \
+	else \
+		echo "clang test skipped: $(CLANG) is unavailable"; \
+	fi
 
 sanitize:
 	$(MAKE) clean
@@ -142,18 +188,15 @@ install: $(BIN) $(AUDIO_ASSETS)
 		"$(DESTDIR)$(mandir)/man6"
 	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
 	$(INSTALL) -m 0644 content/audio-cues.txt "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 content/physics-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 $(AUDIO_ASSETS) "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 $(DOC_FILES) LICENSE "$(DESTDIR)$(docdir)/"
 	$(INSTALL) -m 0644 docs/kilix-billiards.6 "$(DESTDIR)$(mandir)/man6/"
+	tools/install-manifest.sh "$(DESTDIR)" "$(INSTALL_MANIFEST_REL)" $(INSTALL_FILE_RELS)
 
 uninstall:
-	rm -f "$(DESTDIR)$(bindir)/kilix-billiards" \
-		"$(DESTDIR)$(gamesdatadir)/content/audio-cues.txt" \
-		"$(DESTDIR)$(gamesdatadir)/assets/audio/PROVENANCE.md" \
-		$(addprefix "$(DESTDIR)$(gamesdatadir)/assets/audio/",$(notdir $(AUDIO_ASSETS))) \
-		$(addprefix "$(DESTDIR)$(docdir)/",$(notdir $(DOC_FILES))) \
-		"$(DESTDIR)$(docdir)/LICENSE" "$(DESTDIR)$(mandir)/man6/kilix-billiards.6"
+	tools/safe-uninstall.sh "$(DESTDIR)" "$(INSTALL_MANIFEST_REL)"
 	@rmdir "$(DESTDIR)$(gamesdatadir)/content" \
 		"$(DESTDIR)$(gamesdatadir)/assets/audio" \
 		"$(DESTDIR)$(gamesdatadir)/assets" "$(DESTDIR)$(gamesdatadir)" \
@@ -163,15 +206,30 @@ test-install: all
 	$(MAKE) DESTDIR="$(INSTALL_STAGE)" install
 	@test -x "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/audio-cues.txt"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v1.json"
 	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
 	@set -eu; for name in $(AUDIO_NAMES); do \
 		test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/audio/$$name.wav"; \
 	done
 	@KILIX_BILLIARDS_DATA_DIR="$(INSTALL_STAGE)$(gamesdatadir)" \
 		"$(INSTALL_STAGE)$(bindir)/kilix-billiards" --selftest 1337 10
+	@cd / && KILIX_BILLIARDS_DATA_DIR="$(INSTALL_STAGE)$(gamesdatadir)" \
+		"$(INSTALL_STAGE)$(bindir)/kilix-billiards" --asset-check
 	@! find "$(INSTALL_STAGE)" -type l -print -quit | grep -q .
 	$(MAKE) DESTDIR="$(INSTALL_STAGE)" uninstall
 	@test ! -e "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
+
+test-uninstall-safety: all
+	tools/safe-rm-tree.sh "$(INSTALL_STAGE)"
+	$(MAKE) DESTDIR="$(INSTALL_STAGE)" install
+	@printf '\nlocal administrator note\n' >> "$(INSTALL_STAGE)$(docdir)/README.md"
+	@if $(MAKE) DESTDIR="$(INSTALL_STAGE)" uninstall; then \
+		echo "unsafe uninstall unexpectedly succeeded" >&2; exit 1; \
+	fi
+	@grep -q 'local administrator note' "$(INSTALL_STAGE)$(docdir)/README.md"
+	$(INSTALL) -m 0644 README.md "$(INSTALL_STAGE)$(docdir)/README.md"
+	$(MAKE) DESTDIR="$(INSTALL_STAGE)" uninstall
+	@test ! -e "$(INSTALL_STAGE)$(docdir)/README.md"
 
 analyze:
 	$(MAKE) clean
@@ -181,11 +239,13 @@ benchmark: all
 	$(BIN) --selftest 1337 100
 
 _package: all
-	rm -rf -- "$(PACKAGE_STAGE)"
+	tools/safe-rm-tree.sh "$(PACKAGE_STAGE)"
 	$(MAKE) DESTDIR="$(PACKAGE_STAGE)" install
 	@test -r "$(PACKAGE_METADATA)"
 	$(INSTALL) -m 0644 "$(PACKAGE_METADATA)" \
 		"$(PACKAGE_STAGE)$(docdir)/DEPENDENCIES.txt"
+	tools/install-manifest.sh "$(PACKAGE_STAGE)" "$(INSTALL_MANIFEST_REL)" \
+		$(INSTALL_FILE_RELS) $(patsubst /%,%,$(docdir))/DEPENDENCIES.txt
 	@KILIX_BILLIARDS_DATA_DIR="$(PACKAGE_STAGE)$(gamesdatadir)" \
 		"$(PACKAGE_STAGE)$(bindir)/kilix-billiards" --selftest 1337 10 >/dev/null
 	@if test "$(PACKAGE_FLAVOR)" = portable; then \
@@ -206,6 +266,7 @@ _package: all
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(bindir))/kilix-billiards'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/assets/audio/win.wav'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(docdir))/DEPENDENCIES.txt'
 
 package: package-portable
@@ -246,11 +307,15 @@ release-check-gpu:
 
 release-check: release-check-portable release-check-gpu
 	$(MAKE) check-audio
+	$(MAKE) test-uninstall-safety
+	$(MAKE) test-clang
 
 clean:
-	rm -rf $(BUILD_DIR) $(BIN_DIR)
+	tools/safe-rm-tree.sh "$(BUILD_DIR)" "$(BIN_DIR)"
 
-.PHONY: all test sanitize generate-audio check-audio install uninstall test-install analyze benchmark \
+.PHONY: all test test-fast test-physics test-rules test-replay test-render test-platform \
+	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
+	test-uninstall-safety analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \
 	release-check-portable release-check-gpu clean
 -include $(DEP)
