@@ -55,3 +55,24 @@ machine run is evidence, not a portable performance guarantee.
   tracing. Mesa surfaceless readback cannot establish this.
 - Run scalar and GL contact-sheet review on the same named scene and release
   revision. Semantic probes intentionally do not require pixel identity.
+
+## Local Kilix 0.2.0 hardware run
+
+On 2026-08-18, game revision `a1a51e3` with SDK provider `8ee2124` was launched
+through the candidate shared Wayland/PipeWire host at 1280x720 and 30 Hz. The
+capability probe reported renderer `NV166`, render node `/dev/dri/renderD128`,
+and both DMA-BUF and PBO support. The game remained live as a native xdg/EGL
+client and the host reported `content-ready=changed`.
+
+Process inspection confirmed the capture helper was running in
+`--dmabuf-server` mode. Host debug telemetry reported `wire=0kbps`; the local
+presenter used the frame-socket GPU-import command and did not serialize CPU
+pixels into the terminal protocol. This establishes the intended zero-copy
+transport for the idle initial scene on this machine.
+
+A requested 60 Hz capture failed format negotiation against the current host
+closure, whose capture sink advertised a 30 Hz maximum. The 30 Hz run succeeded.
+Therefore this is useful Gate B transport evidence, but it does **not** satisfy
+the 60 Hz performance/latency qualification or the input-driven DMA-BUF trace.
+Those items remain open until the host closure and game are qualified together
+at the negotiated release rate.
