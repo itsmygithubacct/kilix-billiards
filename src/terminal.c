@@ -326,11 +326,14 @@ static kb_runtime_content content_from_profile(const kb_physics_profile*p)
 {kb_runtime_content c={0};if(p)c.physics=*p;c.rules_manifest=kb_rules_manifest_v1_canonical();c.table_manifest=kb_table_manifest_v1_canonical();
  c.physics_id=kb_physics_profile_hash(&c.physics);c.rules_id=kb_rules_manifest_v1_identity(&c.rules_manifest);c.table_id=kb_table_manifest_v1_identity(&c.table_manifest);
  c.compatibility_id=kb_content_compatibility_id(c.physics_id,c.rules_id,c.table_id);return c;}
-int kb_terminal_run_content(bool practice,const kb_runtime_content *content) {
+int kb_terminal_run_content_notice(bool practice,const kb_runtime_content *content,
+                                   kb_notice_code initial_notice) {
     kb_live_game game={0}; kilix_game_host host; kilix_game_host_options options;
     kilix_game_host_callbacks callbacks={live_start,live_event,live_step,live_render,live_stop};
-    if(!content_valid(content))return 2;
+    if(!content_valid(content)||initial_notice>KB_NOTICE_RUNTIME_FATAL)return 2;
     game.practice=practice;game.content=*content;
+    if(initial_notice!=KB_NOTICE_NONE)
+        (void)kb_notice_post(&game.notice,initial_notice,8000,false);
     kilix_game_host_options_init(&options);
     options.clock.step_ns=INT64_C(1000000000)/KB_PHYSICS_HZ;
     options.clock.max_steps_per_frame=16; options.terminal.framebuffer.min_width=64;
@@ -339,6 +342,9 @@ int kb_terminal_run_content(bool practice,const kb_runtime_content *content) {
     options.terminal.mouse_tracking=KITTYIN_MOUSE_TRACKING_MOTION;options.terminal.pixel_mouse=true;
     return kilix_game_host_run(&host,&options,&callbacks,&game);
 }
+
+int kb_terminal_run_content(bool practice,const kb_runtime_content *content)
+{return kb_terminal_run_content_notice(practice,content,KB_NOTICE_NONE);}
 
 int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile)
 {kb_runtime_content content=content_from_profile(profile);return kb_terminal_run_content(practice,&content);}

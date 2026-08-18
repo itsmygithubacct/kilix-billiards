@@ -4,6 +4,7 @@
 #include "kb_match.h"
 #include "kb_physics.h"
 #include "kb_content.h"
+#include "kb_notice.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -50,5 +51,8 @@ bool kb_game_replay_verify_content(const kb_replay *replay,
 int kb_terminal_run(bool practice);
 int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile);
 int kb_terminal_run_content(bool practice,const kb_runtime_content *content);
+int kb_terminal_run_content_notice(bool practice,
+                                   const kb_runtime_content *content,
+                                   kb_notice_code initial_notice);
 
 #endif

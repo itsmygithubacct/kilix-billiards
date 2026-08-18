@@ -201,13 +201,16 @@ int kb_app_run(const kb_options *options) {
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);
     case KB_RUN_ASSET_CHECK:return asset_check();
-    case KB_RUN_INTERACTIVE:{kb_runtime_content content;if(!runtime_content(&content))return 1;
+    case KB_RUN_INTERACTIVE:{kb_runtime_content content;bool fallback=false;if(!runtime_content(&content))return 1;
         if(options->backend==KB_BACKEND_OPENGL)return kb_gpu_run_content(options->practice,&content);
         if(options->backend==KB_BACKEND_AUTO&&kb_gpu_available()){
             int result=kb_gpu_run_content(options->practice,&content);
             if(result!=2)return result;
+            fallback=true;
         }
-        return kb_terminal_run_content(options->practice,&content);}
+        else if(options->backend==KB_BACKEND_AUTO)fallback=true;
+        return kb_terminal_run_content_notice(options->practice,&content,
+            fallback?KB_NOTICE_BACKEND_FALLBACK:KB_NOTICE_NONE);}
     }
     return 2;
 }
