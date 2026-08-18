@@ -87,6 +87,7 @@ AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue
 	ui-move ui-confirm ambience music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
+SCALAR_GOLDEN_SCENES = transform clipping depth uv lighting-material ball-orientation-livery shadow ui
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
 INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/audio-cues.txt \
@@ -101,6 +102,10 @@ INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(docdir))/LICENSE \
 	$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6
 CLANG ?= clang
+SANITIZE_BUILD_DIR ?= $(abspath $(BUILD_DIR)/sanitize)
+SANITIZE_BIN_DIR ?= $(abspath $(BIN_DIR)/sanitize)
+ANALYZE_BUILD_DIR ?= $(abspath $(BUILD_DIR)/analyze)
+ANALYZE_BIN_DIR ?= $(abspath $(BIN_DIR)/analyze)
 
 .DEFAULT_GOAL := all
 
@@ -192,8 +197,9 @@ test-clang:
 	fi
 
 sanitize:
-	$(MAKE) clean
-	$(MAKE) CFLAGS='-O1 -g -std=c11 $(WARNINGS) -Werror \
+	$(MAKE) BUILD_DIR="$(SANITIZE_BUILD_DIR)" BIN_DIR="$(SANITIZE_BIN_DIR)" clean
+	$(MAKE) BUILD_DIR="$(SANITIZE_BUILD_DIR)" BIN_DIR="$(SANITIZE_BIN_DIR)" \
+		CFLAGS='-O1 -g -std=c11 $(WARNINGS) -Werror \
 		-fsanitize=address,undefined -fno-sanitize-recover=undefined \
 		-fno-omit-frame-pointer -ffp-contract=off' \
 		LDFLAGS='-fsanitize=address,undefined' test
@@ -256,8 +262,17 @@ test-uninstall-safety: all
 	@test ! -e "$(INSTALL_STAGE)$(docdir)/README.md"
 
 analyze:
-	$(MAKE) clean
-	$(MAKE) CFLAGS='-O2 -g -std=c11 $(WARNINGS) -Werror -ffp-contract=off' test
+	$(MAKE) BUILD_DIR="$(ANALYZE_BUILD_DIR)" BIN_DIR="$(ANALYZE_BIN_DIR)" clean
+	$(MAKE) BUILD_DIR="$(ANALYZE_BUILD_DIR)" BIN_DIR="$(ANALYZE_BIN_DIR)" \
+		CFLAGS='-O2 -g -std=c11 $(WARNINGS) -Werror -ffp-contract=off' test
+
+test-build-lane-isolation: all
+	@set -eu; normal_hash=$$(sha256sum "$(BIN)" | awk '{print $$1}'); \
+	$(MAKE) sanitize >/dev/null; \
+	test "$$(sha256sum "$(BIN)" | awk '{print $$1}')" = "$$normal_hash"; \
+	$(MAKE) analyze >/dev/null; \
+	test "$$(sha256sum "$(BIN)" | awk '{print $$1}')" = "$$normal_hash"; \
+	$(MAKE) all >/dev/null
 
 benchmark: $(BUILD_DIR)/tests/test_performance
 	$(BUILD_DIR)/tests/test_performance
@@ -265,9 +280,13 @@ benchmark: $(BUILD_DIR)/tests/test_performance
 contact-sheet: all $(BUILD_DIR)/tests/test_gpu_render
 	tools/safe-rm-tree.sh "$(CONTACT_SHEET_DIR)"
 	mkdir -p "$(CONTACT_SHEET_DIR)/scalar" "$(CONTACT_SHEET_DIR)/gl"
-	$(BIN) --render-test "$(CONTACT_SHEET_DIR)/scalar" aim --renderer=scalar
+	@for scene in $(SCALAR_GOLDEN_SCENES); do \
+		$(BIN) --render-test "$(CONTACT_SHEET_DIR)/scalar" "$$scene" --renderer=scalar || exit $$?; \
+	done
 	$(BUILD_DIR)/tests/test_gpu_render "$(CONTACT_SHEET_DIR)/gl" aim
-	sha256sum "$(CONTACT_SHEET_DIR)/scalar/aim.ppm" "$(CONTACT_SHEET_DIR)/gl/aim.ppm" > "$(CONTACT_SHEET_DIR)/SHA256SUMS"
+	(cd "$(CONTACT_SHEET_DIR)/scalar" && sha256sum *.ppm) > "$(CONTACT_SHEET_DIR)/SCALAR-SHA256SUMS"
+	diff -u tests/scalar-goldens.sha256 "$(CONTACT_SHEET_DIR)/SCALAR-SHA256SUMS"
+	sha256sum "$(CONTACT_SHEET_DIR)/gl/aim.ppm" > "$(CONTACT_SHEET_DIR)/GL-SHA256SUMS"
 
 _package: all
 	tools/safe-rm-tree.sh "$(PACKAGE_STAGE)"
@@ -350,7 +369,7 @@ clean:
 
 .PHONY: all test test-fast test-physics test-rules test-replay test-property test-fuzz test-render test-platform \
 	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
-	test-uninstall-safety analyze benchmark \
+	test-uninstall-safety test-build-lane-isolation analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \
 	release-check-portable release-check-gpu clean
 -include $(DEP)
