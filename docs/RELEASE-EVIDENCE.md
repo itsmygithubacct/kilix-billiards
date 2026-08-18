@@ -1,0 +1,57 @@
+# 0.2.0 Runtime and Performance Evidence
+
+This file distinguishes repository-enforced evidence from qualification that
+requires the Kilix host, a compositor, or release hardware. Passing local tests
+must not be represented as hardware qualification.
+
+## Automated evidence
+
+`tests/test_gpu_render.c` creates a real EGL/OpenGL 3.3 context (Mesa surfaceless
+when available), compiles the production GL shaders, renders representative
+textured geometry, reads color and depth back, checks semantic landmarks at
+64x64, 127x73, and 257x193, and exercises frame-state and context-loss errors.
+
+`tests/test_render.c` renders the production scalar billiards scene at 320x200
+and 640x360. It verifies resize bounds, guarded output buffers, distinct table,
+ball, pocket, modal, and pointer landmarks, and proves presentation leaves the
+physics and match authority hashes unchanged.
+
+`tests/test_gpu_platform.c` strictly checks configure dimension retention and
+clamping, ordered keyboard and pointer payload delivery, bounded queue overflow,
+and recovery. `tests/test_pointer.c` checks coordinate conversion at the pane
+origin and edges, table picking, left-drag aim, right-drag orbit, wheel zoom,
+and focus-loss button release.
+
+`tests/test_wayland_lifecycle.c` is an environment-sensitive native smoke test.
+When the GPU build runs with `WAYLAND_DISPLAY` set, absence or failure is fatal:
+it creates and receives the initial configure for a real xdg-shell surface and
+EGL context, dispatches, swaps, and destroys it. It reports an explicit skip
+when no compositor was provided, so a headless CI pass cannot be mistaken for
+native lifecycle evidence.
+
+`tests/test_performance.c` emits raw monotonic-clock measurements and enforces
+the implementation budgets on the machine executing the optimized test build:
+
+- ordinary physics tick p95 below 1 ms;
+- maximum tick during a deterministic full-rack break below 4 ms;
+- no solver exhaustion during that break;
+- scalar 320x200 frame p95 below 33.333334 ms;
+- render measurement does not change the authority hash.
+
+Retain the complete test log with the candidate revision, compiler flags, CPU,
+OS, backend, renderer/driver, and resolution. A single successful developer
+machine run is evidence, not a portable performance guarantee.
+
+## External qualification still required
+
+- Resize, focus, drive pointer/keyboard input, and close the native surface
+  inside the actual Kilix 0.2.0 isolated GPU host (automated evidence covers
+  create/configure/dispatch/swap/destroy when a compositor is provided).
+- Confirm SIGINT, SIGTERM, SIGHUP, and SIGQUIT cleanup and verify no orphan game,
+  Weston, PipeWire, capture, or audio processes remain.
+- Record release-GPU frame p95 at the negotiated pane size and input-to-visible
+  latency; qualify suspend/resume and hidden-pane timing policy.
+- Confirm DMA-BUF capture/import and zero CPU pixel-wire traffic using host-side
+  tracing. Mesa surfaceless readback cannot establish this.
+- Run scalar and GL contact-sheet review on the same named scene and release
+  revision. Semantic probes intentionally do not require pixel identity.
