@@ -12,9 +12,11 @@ Kilix Billiards is fully playable from the keyboard.
 | `C` / `V` | Orbit the camera left / right |
 | `W` / `S` | Raise / lower the camera |
 | Space or Enter | Confirm / take the shot |
-| Escape or `P` | Pause or resume |
+| `P` | Pause or resume |
+| `H` | Open or close the full controls help screen |
+| Escape | Quit the game |
+| `Q` | Unused (does not quit) |
 | `G` | Toggle the approximate aim guide |
-| `H` | Toggle the scalar-backend help strip |
 | `M` | Mute or unmute the scalar-backend audio |
 | `R` | Re-rack in practice, or after game over |
 | `Q` | Quit |
@@ -26,3 +28,7 @@ placement indicator is valid.
 
 For terminal input to work reliably, keep the game pane focused. On exit the
 game restores the terminal modes it changed.
+
+The full help screen is available in both graphics backends. Opening it blocks
+gameplay input and stops simulation until it is closed with `H`; Escape still
+quits directly from help.

@@ -34,7 +34,7 @@ int main(void) {
     kb_renderer *renderer;
     kb_render_state state={0};
     uint64_t normal_hash,called_hash,placing_hash,paused_hash,overhead_hash;
-    uint64_t low_power_hash,solid_hash,stripe_hash;
+    uint64_t low_power_hash,solid_hash,stripe_hash,help_hash;
 
     assert(storage&&depth_storage);
     pixels=storage+1;depth=depth_storage+1;
@@ -73,7 +73,12 @@ int main(void) {
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&overhead_hash);
     assert(overhead_hash!=normal_hash);
 
-    state.camera=KB_RENDER_CAMERA_AIM;state.power=.05;
+    state.camera=KB_RENDER_CAMERA_AIM;state.help=true;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&help_hash);
+    assert(help_hash!=normal_hash); /* Full modal visibly replaces gameplay UI. */
+    state.help=false;
+
+    state.power=.05;
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&low_power_hash);
     assert(low_power_hash!=normal_hash); /* Cue visibly draws back with power. */
 

@@ -16,7 +16,7 @@ typedef struct kb_render_state {
     const kb_camera *camera_view;
     bool charging, show_controls, show_aim_guide;
     uint8_t called_pocket;
-    bool placing_cue, paused;
+    bool placing_cue, paused, help;
     const char *status;
 } kb_render_state;
 

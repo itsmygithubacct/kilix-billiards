@@ -1,4 +1,5 @@
 #include "kb_physics.h"
+#include "kb_table.h"
 
 #include <float.h>
 #include <math.h>
@@ -85,9 +86,10 @@ static bool point_toi(const kb_ball *b,kb_vec3 center,double r,double max,double
 }
 
 static bool in_pocket(const kb_physics_world *w,const kb_ball *b,uint8_t *id) {
-    const double x=w->profile.table_half_width,y=w->profile.table_half_length,r=w->profile.pocket_radius;
-    const kb_vec3 c[6]={{-x,-y,0},{0,-y,0},{x,-y,0},{-x,y,0},{0,y,0},{x,y,0}};
-    for(uint8_t i=0;i<6;++i){double dx=b->position.x-c[i].x,dy=b->position.y-c[i].y;
+    const double r=w->profile.pocket_radius;
+    for(uint8_t i=0;i<KB_POCKET_COUNT;++i){double x,y;
+        if(!kb_table_pocket_center(i,w->profile.table_half_width,w->profile.table_half_length,&x,&y))return false;
+        double dx=b->position.x-x,dy=b->position.y-y;
         if(dx*dx+dy*dy<=r*r){*id=i;return true;}}
     return false;
 }
@@ -132,10 +134,11 @@ static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap) 
       WALL(b->linear_velocity.y<0,-yl-b->position.y,b->linear_velocity.y,2,0,1);
       WALL(b->linear_velocity.y>0, yl-b->position.y,b->linear_velocity.y,3,0,-1);
 #undef WALL
-      const double x=w->profile.table_half_width,y=w->profile.table_half_length;
-      const kb_vec3 pockets[6]={{-x,-y,0},{x,-y,0},{-x,0,0},{x,0,0},{-x,y,0},{x,y,0}};
-      for(uint8_t p=0;p<6;++p)if(point_toi(b,pockets[p],w->profile.pocket_radius,max,eps,&t)&&n<cap)
-        cs[n++]=(contact){CONTACT_POCKET,i,p,t,{0,0,0}};
+      for(uint8_t p=0;p<KB_POCKET_COUNT;++p){double x,y;
+        if(kb_table_pocket_center(p,w->profile.table_half_width,w->profile.table_half_length,&x,&y)&&
+           point_toi(b,(kb_vec3){x,y,0},w->profile.pocket_radius,max,eps,&t)&&n<cap)
+          cs[n++]=(contact){CONTACT_POCKET,i,p,t,{0,0,0}};
+      }
     }
     for(size_t i=1;i<n;++i){contact q=cs[i];size_t j=i;while(j&&earlier(&q,&cs[j-1],w->profile.simultaneous_epsilon)){cs[j]=cs[j-1];--j;}cs[j]=q;}
     return n;

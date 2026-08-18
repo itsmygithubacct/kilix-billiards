@@ -5,6 +5,7 @@
 #include "kb_persist.h"
 #include "kb_paths.h"
 #include "kb_render.h"
+#include "kb_ui.h"
 #include "kilix_game_audio.h"
 #include "kilix_game_runtime.h"
 
@@ -39,6 +40,7 @@ typedef struct kb_live_game {
     bool overhead;
     kb_camera camera;
     bool show_controls;
+    bool help;
     bool placing_cue;
     uint8_t called_pocket;
     kb_vec3 cue_candidate;
@@ -139,7 +141,7 @@ static void move_cue(kb_live_game *game,double dx,double dy) {
 }
 
 static void live_event(kilix_game_host *host,void *user,const kittyin_event *event) {
-    kb_live_game *game=user; const kittykb_event *key;
+    kb_live_game *game=user; const kittykb_event *key;kb_ui_command ui_command;
     if(event->kind==KITTYIN_EVENT_FOCUS&&!event->data.focus.focused){game->charging=false;return;}
     if(event->kind!=KITTYIN_EVENT_KEY)return;
     key=&event->data.key;
@@ -147,8 +149,11 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
         if(key->key==' '&&game->charging){game->charging=false;fire(game);} return;
     }
     if(key->action!=KITTYKB_ACTION_PRESS&&key->action!=KITTYKB_ACTION_REPEAT)return;
-    if(key->key=='q'||key->key=='Q'){kilix_game_host_request_stop(host);return;}
-    if(key->key==KITTYKB_KEY_ESCAPE||key->key=='p'||key->key=='P'){
+    ui_command=kb_ui_command_from_key(key->key);
+    if(ui_command==KB_UI_COMMAND_QUIT){kilix_game_host_request_stop(host);return;}
+    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){game->help=!game->help;game->charging=false;return;}
+    if(game->help)return;
+    if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){
         if(game->match.phase==KB_PHASE_PAUSED)(void)kb_match_resume(&game->match);
         else (void)kb_match_pause(&game->match);
         game->charging=false;
@@ -184,7 +189,7 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
             game->overhead?KB_CAMERA_OVERHEAD:KB_CAMERA_AIM);}
     else if(key->key=='[')game->called_pocket=(uint8_t)((game->called_pocket+5u)%6u);
     else if(key->key==']')game->called_pocket=(uint8_t)((game->called_pocket+1u)%6u);
-    else if(key->key=='h'||key->key=='H')game->show_controls=!game->show_controls;
+    else if(key->key=='q'||key->key=='Q')return;
     else if(key->key=='g'||key->key=='G'){game->settings.show_aim_guide=!game->settings.show_aim_guide;(void)save_settings(game);}
     else if(key->key=='m'||key->key=='M'){game->settings.muted=!game->settings.muted;
         if(game->audio_ready)kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,
@@ -197,7 +202,7 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
 
 static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
     kb_live_game *game=user; (void)host; (void)step_seconds;
-    if(game->match.phase==KB_PHASE_PAUSED)return true;
+    if(game->match.phase==KB_PHASE_PAUSED||game->help)return true;
     if(game->audio_ready)kilix_game_audio_update(&game->audio,(float)step_seconds);
     if(game->charging) game->power=fmin(1.0,game->power+0.004);
     if(!game->shot_active)return true;
@@ -231,7 +236,7 @@ static bool live_render(kilix_game_host *host,void *user,double alpha) {
         .charging=game->charging,.show_controls=game->show_controls,
         .show_aim_guide=game->settings.show_aim_guide,
         .called_pocket=game->called_pocket,.placing_cue=game->placing_cue,
-        .paused=game->match.phase==KB_PHASE_PAUSED,.status=game->status};
+        .paused=game->match.phase==KB_PHASE_PAUSED,.help=game->help,.status=game->status};
     if(!kb_renderer_draw(game->renderer,&game->world,&state,game->color,game->depth,
                          game->width,game->height))return false;
     return kittyts_present(kilix_game_host_terminal(host),(const uint8_t *)game->color,

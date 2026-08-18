@@ -1,6 +1,7 @@
 #include "kb_render.h"
 
 #include "kr3d.h"
+#include "kb_table.h"
 
 #include <limits.h>
 #include <math.h>
@@ -186,7 +187,7 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  s&&s->charging?rgba(242,175,45):rgba(55,190,108));label(p,w,h,(int)w-128,11,"POWER",rgba(255,255,255),1);
  if(s){snprintf(b,sizeof(b),"SPIN %d %d  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
  if(s&&s->show_controls){
-   label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  ESC PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
+   label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  P PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
    if(!s->placing_cue)label(p,w,h,(int)w/2-64,(int)h-24,"C V ORBIT  W S HEIGHT  TAB TOP",rgba(168,205,196),1);
  }
  if(s&&s->status)label(p,w,h,10,33,s->status,rgba(255,220,80),1);
@@ -198,7 +199,15 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  label(p,w,h,(int)w/2-94,66,"BALL IN HAND  PLACE CUE",rgba(235,247,255),1);}
  if(s&&s->paused){rect(p,w,h,(int)w/2-90,(int)h/2-22,180,44,rgba(7,9,14));
  label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
- label(p,w,h,(int)w/2-66,(int)h/2+8,"P OR ESC RESUME",rgba(240,240,225),1);}
+ label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
+ if(s&&s->help){static const char*lines[]={"A D OR LEFT RIGHT  AIM","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
+  "I J K L  SPIN","BRACKETS  CALL POCKET","C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
+  "G  AIM GUIDE    M  MUTE","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
+  rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));
+  rect(p,w,h,34,31,(int)w-68,3,rgba(240,196,50));rect(p,w,h,34,(int)h-34,(int)w-68,3,rgba(240,196,50));
+  label(p,w,h,62,48,"KILIX BILLIARDS HELP",rgba(255,222,82),3);
+  label(p,w,h,62,70,"GAMEPLAY IS PAUSED",rgba(120,215,174),2);
+  for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)label(p,w,h,62,98+(int)i*20,lines[i],rgba(238,240,230),2);}
 }
 
 static bool screen_point(kr3d_mat4 clip,kr3d_vec3 point,unsigned w,unsigned h,int *x,int *y){
@@ -207,13 +216,12 @@ static bool screen_point(kr3d_mat4 clip,kr3d_vec3 point,unsigned w,unsigned h,in
  *x=(int)((q.x*.5f+.5f)*(float)w);*y=(int)((.5f-q.y*.5f)*(float)h);return true;
 }
 
-static void called_pocket_marker(uint32_t *p,unsigned w,unsigned h,const kb_render_state *state,
+static void called_pocket_marker(uint32_t *p,unsigned w,unsigned h,const kb_physics_world *world,const kb_render_state *state,
                                  kr3d_mat4 view,kr3d_mat4 projection){
- static const float pockets[6][2]={{-.635f,-1.27f},{.635f,-1.27f},{-.635f,0},{.635f,0},{-.635f,1.27f},{.635f,1.27f}};
- kr3d_mat4 clip;int x,y,xx,yy;unsigned pocket;if(!state)return;pocket=state->called_pocket;
- if(pocket>=6)return;
+ kr3d_mat4 clip;int x,y,xx,yy;unsigned pocket;double pocket_x,pocket_y;if(!state||!world)return;pocket=state->called_pocket;
+ if(!kb_table_pocket_center((uint8_t)pocket,world->profile.table_half_width,world->profile.table_half_length,&pocket_x,&pocket_y))return;
  clip=kr3d_mat4_mul(projection,view);
- if(!screen_point(clip,(kr3d_vec3){pockets[pocket][0],pockets[pocket][1],.08f},w,h,&x,&y))return;
+ if(!screen_point(clip,(kr3d_vec3){(float)pocket_x,(float)pocket_y,.08f},w,h,&x,&y))return;
  for(yy=-10;yy<=10;++yy)for(xx=-10;xx<=10;++xx){int d=xx*xx+yy*yy;
    if(d>=64&&d<=100)rect(p,w,h,x+xx,y+yy,1,1,rgba(255,205,48));}
 }
@@ -294,8 +302,9 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
     for(i=0;i<5;++i){float x=-.46f+(float)i*.23f;
       if(!draw_scaled(r->device,r->cube,r->diamond,x,-1.345f,.148f,.018f,.009f,.004f)||
          !draw_scaled(r->device,r->cube,r->diamond,x,1.345f,.148f,.018f,.009f,.004f))goto done;}
-    {static const float p[6][2]={{-.635f,-1.27f},{.635f,-1.27f},{-.635f,0},{.635f,0},{-.635f,1.27f},{.635f,1.27f}};
-     for(i=0;i<6;++i)if(!draw_scaled(r->device,r->sphere,r->pocket,p[i][0],p[i][1],-.025f,.085f,.085f,.035f))goto done;}
+    for(i=0;i<KB_POCKET_COUNT;++i){double pocket_x,pocket_y;
+     if(!kb_table_pocket_center((uint8_t)i,world->profile.table_half_width,world->profile.table_half_length,&pocket_x,&pocket_y)||
+        !draw_scaled(r->device,r->sphere,r->pocket,(float)pocket_x,(float)pocket_y,-.025f,.085f,.085f,.035f))goto done;}
     if(state&&world->balls[0].active&&!world->balls[0].pocketed&&(!state->match||state->match->phase!=KB_PHASE_SHOT_IN_MOTION)){
       float a=(float)(state->aim_turns*2*KB_PI_F),x=(float)world->balls[0].position.x,y=(float)world->balls[0].position.y,dx=cosf(a),dy=sinf(a);
       float pull=.08f+(float)fmax(0.0,fmin(1.0,state->power))*.16f;
@@ -325,7 +334,7 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
     if(!kr3d_frame_end(r->device,&result,&error)) goto done;
     ok=result.color==color && result.depth==depth;
     if(ok){ball_badges(color,width,height,world,view,projection);
-           called_pocket_marker(color,width,height,state,view,projection);hud(color,width,height,state);}
+           called_pocket_marker(color,width,height,world,state,view,projection);hud(color,width,height,state);}
 done:
     return ok;
 }

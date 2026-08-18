@@ -5,6 +5,9 @@
 #include <stdint.h>
 
 typedef struct kb_gpu_window kb_gpu_window;
+enum { KB_GPU_MIN_WIDTH=320, KB_GPU_MIN_HEIGHT=200,
+       KB_GPU_MAX_WIDTH=4096, KB_GPU_MAX_HEIGHT=4096,
+       KB_GPU_EVENT_CAPACITY=64 };
 typedef enum kb_gpu_key {
     KB_GPU_KEY_NONE=0, KB_GPU_KEY_ESCAPE, KB_GPU_KEY_ENTER, KB_GPU_KEY_SPACE,
     KB_GPU_KEY_LEFT, KB_GPU_KEY_RIGHT, KB_GPU_KEY_UP, KB_GPU_KEY_DOWN,
@@ -13,11 +16,43 @@ typedef enum kb_gpu_key {
     KB_GPU_KEY_P, KB_GPU_KEY_LEFT_BRACKET, KB_GPU_KEY_RIGHT_BRACKET,
     KB_GPU_KEY_TAB, KB_GPU_KEY_C, KB_GPU_KEY_V, KB_GPU_KEY_W, KB_GPU_KEY_S
 } kb_gpu_key;
+typedef enum kb_gpu_event_kind {
+    KB_GPU_EVENT_KEY=0,
+    KB_GPU_EVENT_FOCUS,
+    KB_GPU_EVENT_OVERFLOW
+} kb_gpu_event_kind;
 typedef struct kb_gpu_event {
+    kb_gpu_event_kind kind;
     kb_gpu_key key;
     bool pressed;
     bool repeat;
+    bool focused;
 } kb_gpu_event;
+
+/* Fixed storage used by the platform adapter. Overflow is coalesced into one
+ * explicit event delivered after all events accepted before the overflow. */
+typedef struct kb_gpu_event_buffer {
+    kb_gpu_event events[KB_GPU_EVENT_CAPACITY];
+    unsigned read_at,write_at;
+    bool overflow_pending;
+} kb_gpu_event_buffer;
+
+static inline void kb_gpu_event_buffer_reset(kb_gpu_event_buffer *buffer)
+{if(buffer)*buffer=(kb_gpu_event_buffer){0};}
+static inline bool kb_gpu_event_buffer_push(kb_gpu_event_buffer *buffer,
+                                             kb_gpu_event event)
+{if(!buffer)return false;unsigned next=(buffer->write_at+1u)%KB_GPU_EVENT_CAPACITY;if(next==buffer->read_at){buffer->overflow_pending=true;return false;}buffer->events[buffer->write_at]=event;buffer->write_at=next;return true;}
+static inline bool kb_gpu_event_buffer_pop(kb_gpu_event_buffer *buffer,
+                                            kb_gpu_event *event)
+{if(!buffer||!event)return false;if(buffer->read_at!=buffer->write_at){*event=buffer->events[buffer->read_at];buffer->read_at=(buffer->read_at+1u)%KB_GPU_EVENT_CAPACITY;return true;}if(buffer->overflow_pending){*event=(kb_gpu_event){.kind=KB_GPU_EVENT_OVERFLOW};buffer->overflow_pending=false;return true;}return false;}
+
+/* A zero compositor suggestion retains current. Nonzero suggestions are
+ * clamped to the backend's published safe range. */
+static inline uint32_t kb_gpu_dimension_resolve(uint32_t suggested,
+                                                uint32_t current,
+                                                uint32_t minimum,
+                                                uint32_t maximum)
+{if(!minimum||minimum>maximum)return 0;if(!suggested)suggested=current;if(suggested<minimum)return minimum;if(suggested>maximum)return maximum;return suggested;}
 
 bool kb_gpu_window_create(uint32_t width,uint32_t height,const char *title,
                           kb_gpu_window **out,char *error,uint32_t error_size);

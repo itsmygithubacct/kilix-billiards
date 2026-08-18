@@ -1,4 +1,5 @@
 #include "kb_match.h"
+#include "kb_table.h"
 
 #include <assert.h>
 #include <math.h>
@@ -52,6 +53,50 @@ static void test_assignment_and_continuation(void) {
     assert(m.current_player == 0 && m.phase == KB_PHASE_AIM);
 }
 
+static void test_open_table_eight_is_wrong_first_ball(void) {
+    kb_match m; begin_aim(&m); m.shot_number = 1; m.phase = KB_PHASE_AIM;
+    assert(kb_match_begin_shot(&m, UINT8_MAX));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_BALL_CONTACT, 0, 8, 1)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_CUSHION, 8, 0, 2)));
+    assert(kb_match_finish_shot(&m));
+    assert(m.last_resolution.foul == KB_FOUL_WRONG_FIRST_BALL);
+    assert(m.last_resolution.ball_in_hand);
+    assert(m.current_player == 1 && m.phase == KB_PHASE_BALL_IN_HAND);
+}
+
+static void test_mixed_groups_leave_table_open(void) {
+    kb_match m; begin_aim(&m); m.shot_number = 1; m.phase = KB_PHASE_AIM;
+    assert(kb_match_begin_shot(&m, UINT8_MAX));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_BALL_CONTACT, 0, 3, 1)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_POCKET, 3, 0, 2)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_POCKET, 10, 1, 3)));
+    assert(kb_match_finish_shot(&m));
+    assert(m.last_resolution.legal && m.last_resolution.continue_turn);
+    assert(m.group[0] == KB_GROUP_OPEN && m.group[1] == KB_GROUP_OPEN);
+    assert(m.current_player == 0 && m.phase == KB_PHASE_AIM);
+}
+
+static void test_continuation_requires_own_group_pocket(void) {
+    kb_match m; begin_aim(&m); m.shot_number = 2; m.phase = KB_PHASE_AIM;
+    m.group[0] = KB_GROUP_SOLIDS; m.group[1] = KB_GROUP_STRIPES;
+    assert(kb_match_begin_shot(&m, UINT8_MAX));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_BALL_CONTACT, 0, 3, 1)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_POCKET, 10, 0, 2)));
+    assert(kb_match_finish_shot(&m));
+    assert(m.last_resolution.legal && !m.last_resolution.continue_turn);
+    assert(m.current_player == 1 && m.phase == KB_PHASE_AIM);
+
+    begin_aim(&m); m.shot_number = 2; m.phase = KB_PHASE_AIM;
+    m.group[0] = KB_GROUP_SOLIDS; m.group[1] = KB_GROUP_STRIPES;
+    assert(kb_match_begin_shot(&m, UINT8_MAX));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_BALL_CONTACT, 0, 3, 1)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_POCKET, 10, 0, 2)));
+    assert(kb_match_record_event(&m, event(KB_JOURNAL_EVENT_POCKET, 3, 1, 3)));
+    assert(kb_match_finish_shot(&m));
+    assert(m.last_resolution.legal && m.last_resolution.continue_turn);
+    assert(m.current_player == 0 && m.phase == KB_PHASE_AIM);
+}
+
 static void test_wrong_ball_and_scratch(void) {
     kb_match m; begin_aim(&m); m.shot_number=2; m.phase=KB_PHASE_AIM;
     m.group[0]=KB_GROUP_SOLIDS; m.group[1]=KB_GROUP_STRIPES;
@@ -63,13 +108,24 @@ static void test_wrong_ball_and_scratch(void) {
 }
 
 static void test_eight_ball(void) {
-    kb_match m; begin_aim(&m); m.shot_number=8; m.phase=KB_PHASE_AIM;
-    m.group[0]=KB_GROUP_SOLIDS; m.group[1]=KB_GROUP_STRIPES; m.pocketed_mask=UINT16_C(0x00fe);
-    assert(kb_match_begin_shot(&m,3));
-    assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_BALL_CONTACT,0,8,1)));
-    assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_POCKET,8,3,2)));
-    assert(kb_match_finish_shot(&m));
-    assert(m.phase==KB_PHASE_GAME_OVER && m.last_resolution.winner==0);
+    kb_match m;
+    for (uint8_t pocket = 0; pocket < KB_POCKET_COUNT; ++pocket) {
+        begin_aim(&m); m.shot_number=8; m.phase=KB_PHASE_AIM;
+        m.group[0]=KB_GROUP_SOLIDS; m.group[1]=KB_GROUP_STRIPES; m.pocketed_mask=UINT16_C(0x00fe);
+        assert(kb_match_begin_shot(&m,pocket));
+        assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_BALL_CONTACT,0,8,1)));
+        assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_POCKET,8,pocket,2)));
+        assert(kb_match_finish_shot(&m));
+        assert(m.phase==KB_PHASE_GAME_OVER && m.last_resolution.winner==0);
+
+        begin_aim(&m); m.shot_number=8; m.phase=KB_PHASE_AIM;
+        m.group[0]=KB_GROUP_SOLIDS; m.group[1]=KB_GROUP_STRIPES; m.pocketed_mask=UINT16_C(0x00fe);
+        assert(kb_match_begin_shot(&m,(uint8_t)((pocket + 1u) % KB_POCKET_COUNT)));
+        assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_BALL_CONTACT,0,8,1)));
+        assert(kb_match_record_event(&m,event(KB_JOURNAL_EVENT_POCKET,8,pocket,2)));
+        assert(kb_match_finish_shot(&m));
+        assert(m.phase==KB_PHASE_GAME_OVER && m.last_resolution.winner==1);
+    }
 
     begin_aim(&m); m.shot_number=2; m.phase=KB_PHASE_AIM;
     m.group[0]=KB_GROUP_SOLIDS; m.group[1]=KB_GROUP_STRIPES;
@@ -102,6 +158,8 @@ static void test_replay(void) {
 
 int main(void) {
     test_shot_quantization(); test_rack(); test_illegal_break(); test_assignment_and_continuation();
-    test_wrong_ball_and_scratch(); test_eight_ball(); test_ball_in_hand(); test_replay();
+    test_open_table_eight_is_wrong_first_ball(); test_mixed_groups_leave_table_open();
+    test_continuation_requires_own_group_pocket(); test_wrong_ball_and_scratch();
+    test_eight_ball(); test_ball_in_hand(); test_replay();
     puts("rules/replay tests passed"); return 0;
 }

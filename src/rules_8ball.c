@@ -16,6 +16,12 @@ static bool group_cleared(uint16_t mask, kb_group group) {
            (group == KB_GROUP_SOLIDS ? solids : stripes);
 }
 
+static uint16_t group_mask(kb_group group) {
+    if (group == KB_GROUP_SOLIDS) return UINT16_C(0x00fe);
+    if (group == KB_GROUP_STRIPES) return UINT16_C(0xfe00);
+    return 0;
+}
+
 bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
                             kb_shot_resolution *out) {
     if (m == NULL || j == NULL || out == NULL || j->shooter > 1) return false;
@@ -24,7 +30,8 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
     uint16_t pocketed = 0;
     uint16_t object_rail_mask = 0;
     bool eight = false;
-    kb_group first_pocket_group = KB_GROUP_OPEN;
+    bool pocketed_solid = false;
+    bool pocketed_stripe = false;
     for (uint16_t i = 0; i < j->event_count; ++i) {
         const kb_journal_event *e = &j->events[i];
         if (e->kind == KB_JOURNAL_EVENT_CUSHION && e->ball_a != 0 && e->ball_a < KB_BALL_COUNT)
@@ -32,8 +39,8 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
         if (e->kind == KB_JOURNAL_EVENT_POCKET && e->ball_a < KB_BALL_COUNT) {
             pocketed |= (uint16_t)(UINT16_C(1) << e->ball_a);
             if (e->ball_a == 8) eight = true;
-            if (first_pocket_group == KB_GROUP_OPEN)
-                first_pocket_group = ball_group(e->ball_a);
+            if (ball_group(e->ball_a) == KB_GROUP_SOLIDS) pocketed_solid = true;
+            else if (ball_group(e->ball_a) == KB_GROUP_STRIPES) pocketed_stripe = true;
         }
     }
     out->pocketed_mask = pocketed;
@@ -41,6 +48,8 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
     if (j->solver_exhausted || j->invalid_state) foul = KB_FOUL_INVALID_AUTHORITY;
     else if (j->cue_scratch || (pocketed & 1u) != 0) foul = KB_FOUL_SCRATCH;
     else if (j->first_object == UINT8_MAX) foul = KB_FOUL_NO_CONTACT;
+    else if (!j->is_break && m->group[j->shooter] == KB_GROUP_OPEN &&
+             j->first_object == 8) foul = KB_FOUL_WRONG_FIRST_BALL;
     else if (j->is_break && (pocketed & UINT16_C(0xfffe)) == 0) {
         unsigned object_rails = 0;
         for (uint8_t id = 1; id < KB_BALL_COUNT; ++id)
@@ -70,9 +79,16 @@ bool kb_rules_resolve_8ball(const kb_match *m, const kb_shot_journal *j,
         out->continue_turn = false;
         return true;
     }
-    if (out->legal && !j->is_break && m->group[0] == KB_GROUP_OPEN &&
-        first_pocket_group != KB_GROUP_OPEN) out->assigned_group = first_pocket_group;
-    out->continue_turn = out->legal && (pocketed & UINT16_C(0xfffe)) != 0;
+    if (out->legal && !j->is_break && m->group[j->shooter] == KB_GROUP_OPEN &&
+        pocketed_solid != pocketed_stripe)
+        out->assigned_group = pocketed_solid ? KB_GROUP_SOLIDS : KB_GROUP_STRIPES;
+    if (out->legal) {
+        const kb_group shooter_group = m->group[j->shooter];
+        if (j->is_break || shooter_group == KB_GROUP_OPEN)
+            out->continue_turn = (pocketed & UINT16_C(0xfffe)) != 0;
+        else
+            out->continue_turn = (pocketed & group_mask(shooter_group)) != 0;
+    }
     return true;
 }
 

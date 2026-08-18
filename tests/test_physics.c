@@ -1,4 +1,5 @@
 #include "kb_physics.h"
+#include "kb_table.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -44,6 +45,22 @@ static void test_pocket(void) {
     CHECK(kb_physics_step(&w));CHECK(w.balls[5].pocketed);
 }
 
+static void test_canonical_pocket_ids(void) {
+    for (uint8_t pocket = 0; pocket < KB_POCKET_COUNT; ++pocket) {
+        kb_physics_world w=world(); double x=0,y=0; bool found=false;
+        CHECK(kb_table_pocket_center(pocket,w.profile.table_half_width,
+                                    w.profile.table_half_length,&x,&y));
+        kb_physics_ball_set(&w,pocket,(kb_vec3){x,y,0});
+        CHECK(kb_physics_step(&w));
+        CHECK(w.balls[pocket].pocketed && !w.balls[pocket].active);
+        for(uint32_t i=0;i<w.event_count;++i)
+            if(w.events[i].kind==KB_EVENT_POCKET&&w.events[i].ball_a==pocket&&
+               w.events[i].ball_b==pocket)found=true;
+        CHECK(found);
+    }
+    { double x,y; CHECK(!kb_table_pocket_center(KB_POCKET_COUNT,.635,1.27,&x,&y)); }
+}
+
 static void test_friction_sleep_orientation(void) {
     kb_physics_world w=world();kb_physics_ball_set(&w,0,(kb_vec3){0,0,0});w.balls[0].linear_velocity.x=.05;
     double v0=w.balls[0].linear_velocity.x;CHECK(kb_physics_step(&w));CHECK(w.balls[0].linear_velocity.x<v0);
@@ -65,6 +82,6 @@ static void test_stable_simultaneous_order(void) {
 }
 
 int main(void) {
-    test_profile_and_invariants();test_head_on_ccd();test_no_tunneling();test_cushion();test_pocket();test_friction_sleep_orientation();test_determinism_and_negative_zero();test_stable_simultaneous_order();
+    test_profile_and_invariants();test_head_on_ccd();test_no_tunneling();test_cushion();test_pocket();test_canonical_pocket_ids();test_friction_sleep_orientation();test_determinism_and_negative_zero();test_stable_simultaneous_order();
     if(failures){fprintf(stderr,"%u physics checks failed\n",failures);return EXIT_FAILURE;}puts("physics: all checks passed");return EXIT_SUCCESS;
 }

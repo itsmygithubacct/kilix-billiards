@@ -1,4 +1,5 @@
 #include "kb_match.h"
+#include "kb_table.h"
 
 #include <string.h>
 
@@ -70,7 +71,8 @@ bool kb_match_place_cue_ball(kb_match *m) {
 
 bool kb_match_begin_shot(kb_match *m, uint8_t called) {
     if (m == NULL || (m->phase != KB_PHASE_BREAK_AIM && m->phase != KB_PHASE_AIM &&
-                      m->phase != KB_PHASE_BALL_IN_HAND) || (called != UINT8_MAX && called >= 6)) return false;
+                      m->phase != KB_PHASE_BALL_IN_HAND) ||
+        (called != UINT8_MAX && called >= KB_POCKET_COUNT)) return false;
     memset(&m->journal, 0, sizeof(m->journal));
     m->journal.shooter = m->current_player; m->journal.first_object = UINT8_MAX;
     m->journal.called_pocket = called; m->journal.is_break = m->shot_number == 0;
@@ -82,7 +84,7 @@ bool kb_match_record_event(kb_match *m, kb_journal_event e) {
     if (m == NULL || m->phase != KB_PHASE_SHOT_IN_MOTION || e.kind > KB_JOURNAL_EVENT_POCKET ||
         e.ball_a >= KB_BALL_COUNT || m->journal.event_count == KB_MAX_JOURNAL_EVENTS) return false;
     if ((e.kind == KB_JOURNAL_EVENT_BALL_CONTACT && e.ball_b_or_static >= KB_BALL_COUNT) ||
-        (e.kind == KB_JOURNAL_EVENT_POCKET && e.ball_b_or_static >= 6)) return false;
+        (e.kind == KB_JOURNAL_EVENT_POCKET && e.ball_b_or_static >= KB_POCKET_COUNT)) return false;
     if (m->journal.event_count != 0) {
         const kb_journal_event *p = &m->journal.events[m->journal.event_count - 1];
         if (e.tick < p->tick || (e.tick == p->tick && e.subtick < p->subtick)) return false;
