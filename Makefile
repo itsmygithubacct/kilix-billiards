@@ -62,7 +62,7 @@ DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
 DOC_FILES = README.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
-PACKAGE_VERSION = 0.1.0
+PACKAGE_VERSION = 0.2.0
 PACKAGE_NAME = kilix-billiards-$(PACKAGE_VERSION)
 PACKAGE_STAGE = $(abspath $(BUILD_DIR)/package-root)
 PACKAGE_ARCHIVE = $(abspath $(BUILD_DIR)/$(PACKAGE_NAME).tar.gz)
