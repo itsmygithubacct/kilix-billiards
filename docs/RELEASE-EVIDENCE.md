@@ -163,5 +163,22 @@ The same run was closed through Kitty's explicit `close-window` path. The game,
 app runner, and capture helper exited immediately; after the bounded idle grace,
 the GPU broker, Weston, PipeWire, and broker socket were all absent in the
 nine-second audit. This supersedes the earlier 30 Hz and orphan-failure evidence
-for Gate B and the exercised Gate F pane-close path. Signal-specific cleanup and
-release contact-sheet review remain separate qualification items.
+for Gate B and the exercised Gate F pane-close path.
+
+Host candidate `be08ae5` subsequently unified SIGINT, SIGTERM, SIGHUP, and
+SIGQUIT handling so the application runner unwinds through its existing resource
+cleanup and the shared GPU broker terminates and waits for PipeWire and Weston
+before removing its socket and runtime directory. Nine focused unit/subprocess
+tests passed. A real isolated-host sweep sent each of the four signals in turn;
+for every signal, the broker and both child processes exited within eight
+seconds and the control socket/runtime directory were absent. The visible
+acceptance game was not used or disturbed by this destructive lifecycle test.
+
+The same-scene scalar/GL contact-sheet review remains open. On game revision
+`fe4e63a`, the named scalar `aim` scene rendered at 640x400 with SHA-256
+`764364e0187af844e3073a688e07a0678fe896c528ee6f06c50636f4e959a265` and passed
+visual review; the production Mesa GL scene test also passed with submit p95
+0.771318 ms. The GL harness does not yet emit a provenance-bound artifact for a
+named scene, so these results must not be represented as the required paired
+contact sheet. Release-GPU work p95, input-to-visible latency, public recursive
+provider availability, and release authority also remain separate Gate F items.
