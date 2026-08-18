@@ -7,6 +7,7 @@
 
 #define KB_MAX_BALLS 16u
 #define KB_MAX_EVENTS 128u
+#define KB_CONTACT_CANDIDATE_CAPACITY 512u
 #define KB_PHYSICS_HZ 240u
 #define KB_PHYSICS_DT (1.0 / 240.0)
 
@@ -79,6 +80,8 @@ void kb_physics_world_init(kb_physics_world *world,
 void kb_physics_ball_set(kb_physics_world *world, uint8_t id, kb_vec3 position);
 bool kb_physics_step(kb_physics_world *world);
 bool kb_physics_world_valid(const kb_physics_world *world);
+bool kb_physics_world_nonoverlapping(const kb_physics_world *world,
+                                     double tolerance);
 bool kb_physics_all_sleeping(const kb_physics_world *world);
 uint64_t kb_physics_hash(const kb_physics_world *world);
 double kb_physics_kinetic_energy(const kb_physics_world *world);
