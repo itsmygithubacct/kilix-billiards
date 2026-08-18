@@ -11,15 +11,16 @@ Kilix Billiards is fully playable from the keyboard.
 | `Tab` or `O` | Toggle the overhead camera |
 | `C` / `V` | Orbit the camera left / right |
 | `W` / `S` | Raise / lower the camera |
-| Space or Enter | Confirm / take the shot |
+| Hold/release Space | Charge and take the shot |
+| Enter | Take the shot at the selected power |
 | `P` | Pause or resume |
 | `H` | Open or close the full controls help screen |
 | Escape | Quit the game |
 | `Q` | Unused (does not quit) |
 | `G` | Toggle the approximate aim guide |
+| `X` | Toggle reduced-motion camera tracking |
 | `M` | Mute or unmute the scalar-backend audio |
 | `R` | Re-rack in practice, or after game over |
-| `Q` | Quit |
 
 The aiming line is a guide, not a promised trajectory. Spin, cushions, object
 ball contacts, and table friction all affect the final path. During ball in

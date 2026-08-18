@@ -201,7 +201,7 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
  if(s&&s->help){static const char*lines[]={"A D OR LEFT RIGHT  AIM","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
   "I J K L  SPIN","BRACKETS  CALL POCKET","C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
-  "G  AIM GUIDE    M  MUTE","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
+  "G  AIM GUIDE    M  MUTE","X  REDUCED MOTION","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
   rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));
   rect(p,w,h,34,31,(int)w-68,3,rgba(240,196,50));rect(p,w,h,34,(int)h-34,(int)w-68,3,rgba(240,196,50));
   label(p,w,h,62,48,"KILIX BILLIARDS HELP",rgba(255,222,82),3);

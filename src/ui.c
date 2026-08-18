@@ -68,6 +68,7 @@ bool kb_ui_help_rgba(uint32_t*p,uint32_t w,uint32_t h)
 {static const char*lines[]={"A D OR LEFT RIGHT   AIM","UP DOWN             POWER","SPACE OR ENTER      SHOOT",
  "I J K L             SPIN","LEFT RIGHT BRACKET  CALL POCKET","C V                 ORBIT CAMERA",
  "W S                 CAMERA HEIGHT","TAB OR O            OVERHEAD VIEW","G                   AIM GUIDE",
+ "X                   REDUCED MOTION",
  "M                   MUTE","ARROWS ENTER        BALL IN HAND","P                   PAUSE","H                   CLOSE HELP",
  "ESC                 QUIT","Q                   UNUSED"};uint32_t x,y;unsigned i;if(!p||w<320||h<320)return false;
  for(y=0;y<h;++y)for(x=0;x<w;++x)p[(size_t)y*w+x]=color(8,12,18);
