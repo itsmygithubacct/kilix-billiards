@@ -347,7 +347,9 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
        silhouette even at the terminal's modest framebuffer resolution. */
     if (!draw_scaled(r->device,r->cube,r->shadow,.03f,.05f,-.17f,.84f,1.48f,.025f) ||
         !draw_scaled(r->device,r->cube,r->wood,0,0,-0.07f,0.82f,1.46f,0.09f) ||
-        !draw_scaled(r->device,r->cube,r->cloth,0,0,0,0.635f,1.27f,0.012f) ||
+        /* CCW front-face rendering exposes the physical top faces.  Keep the
+           cloth above the cabinet top instead of relying on back faces. */
+        !draw_scaled(r->device,r->cube,r->cloth,0,0,.03f,.635f,1.27f,.012f) ||
         !draw_scaled(r->device,r->cube,r->wood,-0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
         !draw_scaled(r->device,r->cube,r->wood,0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
         !draw_scaled(r->device,r->cube,r->wood,0,-1.34f,0.06f,0.70f,0.05f,0.08f) ||

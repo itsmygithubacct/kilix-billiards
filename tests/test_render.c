@@ -190,11 +190,11 @@ int main(void) {
     modal_layout(&world,&match,960,240);
 
     /* Intentional visual changes update these reviewed scalar goldens together. */
-    assert(normal_hash==UINT64_C(0x245c55c745c94c83));
-    assert(called_hash==UINT64_C(0xeb7f6f23a6ca3e0b));
-    assert(placing_hash==UINT64_C(0x52f1bee2f4429df5));
-    assert(paused_hash==UINT64_C(0x17294ffcd3e502bb));
-    assert(overhead_hash==UINT64_C(0x42dba0d063a4f26d));
+    assert(normal_hash==UINT64_C(0x582fe836d5d86f72));
+    assert(called_hash==UINT64_C(0x148ba9dc7df2490e));
+    assert(placing_hash==UINT64_C(0xd69e9439c429fa31));
+    assert(paused_hash==UINT64_C(0x41f7819841719f3b));
+    assert(overhead_hash==UINT64_C(0xedcaf205fb0d039c));
     assert(help_hash==UINT64_C(0x0ca1ded1e5a27769));
 
     kb_renderer_destroy(renderer);free(depth_storage);free(storage);
