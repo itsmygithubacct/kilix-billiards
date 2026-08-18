@@ -5,6 +5,13 @@ platform window. `physics-v1.json` is a validated physics profile. The rules and
 table documents are different: `rules-8ball-v1.json` and
 `table-standard-v1.json` are immutable canonical v1 manifests.
 
+`render-assets-v1.json` uses the SDK `kilix-assets` version-1 manifest parser.
+Its optional mesh, texture, and material inventories are owned and validated
+transactionally by that provider; this release uses procedural meshes and
+generated textures, while its eight constant materials carry explicit shader
+response and alpha policy. Unknown authoring metadata records those procedural
+resources without creating a runtime renderer dependency in `kilix-assets`.
+
 The manifests describe the one ruleset and table geometry implemented by this
 release. They are not configuration or tuning surfaces. Every key is required,
 unknown and duplicate keys are rejected, and every value must equal the compiled

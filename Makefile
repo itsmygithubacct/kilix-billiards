@@ -16,11 +16,14 @@ docdir ?= $(datarootdir)/doc/kilix-billiards
 DESTDIR ?=
 include $(KILIX_GAME_SDK_DIR)/mk/kilix-game-sdk.mk
 include $(KILIX_GAME_KIT_DIR)/mk/game-kit.mk
+include $(KILIX_ASSETS_DIR)/mk/kilix-assets.mk
 include $(KILIX_RENDER_3D_DIR)/mk/kilix-render-3d.mk
 
 override CPPFLAGS += -Iinclude $(KILIX_GAME_KIT_CPPFLAGS) $(KILIX_RENDER_3D_CPPFLAGS) \
+	$(KILIX_ASSETS_CPPFLAGS) \
 	-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DKB_DATA_DIR='"$(gamesdatadir)"'
 override LDLIBS += $(KILIX_GAME_KIT_LDLIBS) $(KILIX_RENDER_3D_LDLIBS)
+override LDLIBS += $(KILIX_ASSETS_LDLIBS)
 WARNINGS = -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2
 override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
 
@@ -111,18 +114,18 @@ ANALYZE_BIN_DIR ?= $(abspath $(BIN_DIR)/analyze)
 
 all: $(BIN)
 
-$(BIN): $(OBJ) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
+$(BIN): $(OBJ) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_ASSETS_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_ASSETS_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(BUILD_DIR)/tests/%: tests/%.c $(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
+$(BUILD_DIR)/tests/%: tests/%.c $(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_ASSETS_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< \
-		$(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+		$(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_ASSETS_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 $(GPU_PROTOCOL_HEADER): $(GPU_PROTOCOL_XML)
 	@mkdir -p $(@D)

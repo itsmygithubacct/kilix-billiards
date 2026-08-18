@@ -1,8 +1,14 @@
 #include "kb_render_assets.h"
-#include <stdio.h>
-#include <stdlib.h>
+#include "kilix_assets.h"
 #include <string.h>
 
-static const char canonical[]="{\"schema\":\"kilix-billiards-render-assets\",\"version\":1,\"contract\":\"immutable-canonical\",\"geometry\":{\"provider\":\"kilix-render-3d\",\"cooked_meshes\":[],\"procedural_meshes\":[\"cube\",\"quad\",\"sphere\"]},\"materials\":[\"cloth\",\"cue\",\"guide\",\"pocket\",\"rail-wood\",\"shadow\",\"ui-dark\",\"ui-light\"],\"material_response\":{\"cloth\":{\"roughness\":0.95,\"specular\":0.02},\"wood\":{\"roughness\":0.55,\"specular\":0.22},\"balls\":{\"roughness\":0.18,\"specular\":0.72},\"cue\":{\"roughness\":0.38,\"specular\":0.42}},\"textures\":{\"generated\":[\"ball-atlas\",\"help\",\"hud\",\"settings\"],\"files\":[]},\"shaders\":{\"provider\":\"kilix-render-3d\",\"profile\":\"opengl-3.3-core\",\"storage\":\"embedded-provider-source\"},\"provenance\":\"assets/graphics/PROVENANCE.md\"}\n";
-bool kb_render_assets_v1_parse(const char*b,size_t n){return b&&n==sizeof canonical-1u&&memcmp(b,canonical,n)==0;}
-bool kb_render_assets_v1_load(const char*path){FILE*f;if(!path||(f=fopen(path,"rb"))==NULL)return false;char*b=malloc(sizeof canonical);size_t n=b?fread(b,1,sizeof canonical,f):0;bool ok=b&&n==sizeof canonical-1u&&feof(f)&&kb_render_assets_v1_parse(b,n);free(b);fclose(f);return ok;}
+bool kb_render_assets_v1_load(const char *path)
+{
+    static const char *const expected[] = {"cloth","cue","guide","pocket","rail-wood","shadow","ui-dark","ui-light"};
+    kilix_asset_manifest manifest={0};size_t i;bool ok=false;
+    if(kilix_asset_manifest_load_json(&manifest,path,65536u)!=KILIX_ASSET_OK)goto done;
+    if(manifest.schema_version!=1u||strcmp(manifest.game,"kilix-billiards")||manifest.mesh_count||manifest.texture_count||manifest.material_count!=sizeof expected/sizeof expected[0])goto done;
+    for(i=0u;i<sizeof expected/sizeof expected[0];++i)if(!kilix_asset_manifest_find_material(&manifest,expected[i]))goto done;
+    ok=true;
+done:kilix_asset_manifest_clear(&manifest);return ok;
+}
