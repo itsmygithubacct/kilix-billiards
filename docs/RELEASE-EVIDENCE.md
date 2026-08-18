@@ -124,3 +124,20 @@ mode therefore remains unqualified and must not be selected for the 0.2.0
 release until the host capture/content-readiness regression is corrected and
 the input-driven scene is visibly requalified. Repository EGL/Mesa tests do not
 supersede this failed end-to-end evidence.
+
+The host regression was subsequently corrected on the isolated 0.2.0 host
+branch and promoted as host commits `c25b619` and `e5c3118`, with nested Kitty
+commit `d3d677423`. Kitty now copies an imported producer DMA-BUF into a
+Kitty-owned GPU texture, completes the device-local operation, and releases the
+producer lease in the same import command. The launch contract also verifies
+that DMA-BUF import mode is exported before Kitty starts, while bounded failure
+telemetry distinguishes receive, EGL-context/import, framebuffer, blit, and
+completion failures.
+
+With that correction, an input-driven 1280x720 run sustained 29.7 capture and
+blit frames per second against a 30 Hz host, reached 32 consecutive
+ready/lease/ack cycles, and reported zero import declines, import failures, or
+Weston dequeue failures. This supersedes the one-black-frame transport failure,
+but does not close Gate F: the normal pane-close route still needs an orphan-free
+qualification, and 60 Hz remains unproven because the current capture closure
+is capped at 30 Hz.
