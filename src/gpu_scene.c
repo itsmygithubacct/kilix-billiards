@@ -14,6 +14,7 @@
 #include "kr3d_gl.h"
 
 #include <math.h>
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -28,6 +29,7 @@
 #define BALL_TEXTURE_MIPS 8u
 #define BALL_TEXTURE_TEXELS 10923u
 #define BALL_ATLAS_GUTTER 2u
+static uint64_t scene_clock_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;return(uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 #define BALL_ATLAS_TILE_WIDTH (BALL_TEXTURE_WIDTH+BALL_ATLAS_GUTTER*2u)
 #define BALL_ATLAS_WIDTH (BALL_ATLAS_TILE_WIDTH*KB_MAX_BALLS)
 #define BALL_ATLAS_HEIGHT (BALL_TEXTURE_HEIGHT+BALL_ATLAS_GUTTER*2u)
@@ -154,7 +156,7 @@ bool kb_gpu_scene_draw(kb_gpu_scene*s,const kb_physics_world*w,unsigned width,un
  eye=(kr3d_vec3){(float)s->camera.position[0],(float)s->camera.position[1],(float)s->camera.position[2]};target=(kr3d_vec3){(float)s->camera.target[0],(float)s->camera.target[1],(float)s->camera.target[2]};(void)overhead;
  if(!kr3d_mat4_look_at(eye,target,(kr3d_vec3){0,0,1},&view)||!kr3d_mat4_perspective(.78f,(float)width/(float)height,.05f,20,&proj))return scene_failure(s,KB_GPU_FAILURE_FRAME_BEGIN,NULL,"invalid camera projection");
  kr3d_frame_desc f={sizeof f,width,height,NULL,NULL,rgba(11,12,18),view,proj,{-0.35f,-0.55f,-1},.42f,.78f};kr3d_error e={0};
- if(!kr3d_gl_frame_begin(s->d,&f,&e))return scene_failure(s,KB_GPU_FAILURE_FRAME_BEGIN,&e,"frame begin failed");
+ {uint64_t begin_ns=scene_clock_ns();if(!kr3d_gl_frame_begin(s->d,&f,&e))return scene_failure(s,KB_GPU_FAILURE_FRAME_BEGIN,&e,"frame begin failed");if(getenv("KILIX_GPU_FRAME_TRACE")){uint64_t end_ns=scene_clock_ns();fprintf(stderr,"kilix-billiards: scene-stage frame_begin_ns=%" PRIu64 "\n",end_ns-begin_ns);}}
  if(!scaled(s,s->cube,s->wood,0,0,-.07f,.82f,1.46f,.09f)||
     !scaled(s,s->cube,s->cloth,0,0,0,.635f,1.27f,.012f)||
     !scaled(s,s->sphere,s->wood,-.70f,0,.065f,.075f,1.40f,.085f)||

@@ -123,6 +123,20 @@ static void bounded_loop_policy(void)
     assert(frames>=47u&&frames<=49u);assert(ticks>=190u&&ticks<=192u);
 }
 
+static void idle_input_wake_is_bounded(void)
+{
+    kb_gpu_frame_pacer p;uint64_t period=UINT64_C(1000000000)/60u;
+    uint64_t now=0,input_ns=UINT64_C(5000000000)+period/3u,visible_ns=0;
+    kb_gpu_frame_pacer_init(&p,60,now);
+    /* A visible GPU surface keeps committing even when simulation state is
+     * idle, so a newly dirty input never encounters a cold buffer queue. */
+    for(now=period;now<=input_ns+period;now+=period)
+        if(kb_gpu_frame_pacer_consume(&p,now)&&now>=input_ns&&!visible_ns)
+            visible_ns=now;
+    assert(visible_ns>=input_ns);
+    assert(visible_ns-input_ns<period);
+}
+
 int main(void)
 {
     dimensions();
@@ -131,6 +145,7 @@ int main(void)
     keyboard_repeat();
     frame_pacing();
     bounded_loop_policy();
+    idle_input_wake_is_bounded();
 #ifdef KB_HAVE_GPU
     {kb_gpu_failure failure;kb_gpu_window*window=NULL;char error[32];
      assert(!kb_gpu_window_create_diagnostic(1u,1u,"bad",&window,error,sizeof error,&failure));
