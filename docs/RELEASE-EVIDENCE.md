@@ -141,3 +141,27 @@ Weston dequeue failures. This supersedes the one-black-frame transport failure,
 but does not close Gate F: the normal pane-close route still needs an orphan-free
 qualification, and 60 Hz remains unproven because the current capture closure
 is capped at 30 Hz.
+
+The final coordinated host candidate `a299247`, with nested Kitty
+`363a3d8af0`, removes that ceiling and closes the observed lifecycle failure.
+The pinned Weston PipeWire producer, capture consumer, and injected-input
+pacer now negotiate a wildcard nominal rate with a 60 Hz maximum. DMA-BUF
+descriptor receipt has a bounded 100 ms deadline, and explicit pane closure
+terminates its brokered process tree before removing the frontend. The shared
+GPU host exits five seconds after its final lease while active leases suppress
+that timeout.
+
+An end-to-end run of game candidate `8900317` at 1280x720 sustained
+59.2--60.0 capture and blit frames per second during continuous injected camera
+input. Keyboard input, right-button camera drag, left-button aim drag, and wheel
+zoom all crossed the real private Weston seat. The capture reached at least 128
+consecutive ready/lease/ack cycles, app stderr remained empty, and host telemetry
+reported `wire=0kbps`. The containing Kilix window was resized live to 1280x800
+and 1600x900 without terminating or stalling the game.
+
+The same run was closed through Kitty's explicit `close-window` path. The game,
+app runner, and capture helper exited immediately; after the bounded idle grace,
+the GPU broker, Weston, PipeWire, and broker socket were all absent in the
+nine-second audit. This supersedes the earlier 30 Hz and orphan-failure evidence
+for Gate B and the exercised Gate F pane-close path. Signal-specific cleanup and
+release contact-sheet review remain separate qualification items.
