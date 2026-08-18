@@ -82,13 +82,36 @@ bool kb_match_begin_shot(kb_match *m, uint8_t called) {
 
 bool kb_match_record_event(kb_match *m, kb_journal_event e) {
     if (m == NULL || m->phase != KB_PHASE_SHOT_IN_MOTION || e.kind > KB_JOURNAL_EVENT_POCKET ||
-        e.ball_a >= KB_BALL_COUNT || m->journal.event_count == KB_MAX_JOURNAL_EVENTS) return false;
+        e.ball_a >= KB_BALL_COUNT) return false;
     if ((e.kind == KB_JOURNAL_EVENT_BALL_CONTACT && e.ball_b_or_static >= KB_BALL_COUNT) ||
         (e.kind == KB_JOURNAL_EVENT_POCKET && e.ball_b_or_static >= KB_POCKET_COUNT)) return false;
     if (m->journal.event_count != 0) {
         const kb_journal_event *p = &m->journal.events[m->journal.event_count - 1];
         if (e.tick < p->tick || (e.tick == p->tick && e.subtick < p->subtick)) return false;
+        /* A ball resting numerically on the same contact can report the same
+           pair on adjacent authority ticks.  One ordered contact is enough
+           for 8-ball adjudication; coalescing prevents a bounded journal from
+           being consumed by a single rail or touching pair. */
+        if (e.kind != KB_JOURNAL_EVENT_POCKET && e.kind == p->kind &&
+            e.ball_a == p->ball_a && e.ball_b_or_static == p->ball_b_or_static)
+            return true;
     }
+    /* The authority journal stores the rule-significant contact history, not
+       an unbounded collision trace.  Only the first cue/object contact is
+       adjudicated, and break legality needs at most one rail contact per
+       object ball.  Pocket events remain fully ordered and unique. */
+    if (e.kind == KB_JOURNAL_EVENT_BALL_CONTACT &&
+        m->journal.first_object != UINT8_MAX) return true;
+    if (e.kind == KB_JOURNAL_EVENT_CUSHION) {
+        for (uint16_t i=0;i<m->journal.event_count;++i)
+            if (m->journal.events[i].kind == KB_JOURNAL_EVENT_CUSHION &&
+                m->journal.events[i].ball_a == e.ball_a) {
+                if (m->journal.first_object != UINT8_MAX)
+                    m->journal.rail_or_pocket_after_contact=true;
+                return true;
+            }
+    }
+    if (m->journal.event_count == KB_MAX_JOURNAL_EVENTS) return false;
     m->journal.events[m->journal.event_count++] = e;
     if (e.kind == KB_JOURNAL_EVENT_BALL_CONTACT && m->journal.first_object == UINT8_MAX) {
         if (e.ball_a == 0 && e.ball_b_or_static != 0) m->journal.first_object = e.ball_b_or_static;

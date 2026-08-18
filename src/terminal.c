@@ -163,6 +163,7 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     if(event->kind==KITTYIN_EVENT_FOCUS&&!event->data.focus.focused){kb_controller_focus_lost(&game->controller,&game->match);kb_pointer_focus_lost(&game->pointer);return;}
     if(event->kind==KITTYIN_EVENT_MOUSE){const kittyin_mouse_event*m=&event->data.mouse;double px,py;bool interactive=!game->controller.help&&!game->controller.settings&&!game->shot_active&&!game->placing_cue&&game->match.phase!=KB_PHASE_PAUSED;
         if(!kb_pointer_local_coordinates(m->x,m->y,kittyts_origin_x(kilix_game_host_terminal(host)),kittyts_origin_y(kilix_game_host_terminal(host)),game->width,game->height,&px,&py))return;
+        if(!interactive){kb_pointer_focus_lost(&game->pointer);game->pointer.x=px;game->pointer.y=py;game->pointer.visible=true;return;}
         if(m->action!=KITTYIN_MOUSE_RELEASE)(void)kb_pointer_move(&game->pointer,&game->camera,px,py,(double)game->width,(double)game->height,0.0,interactive?&game->world.balls[0]:NULL,interactive?&game->aim:NULL);
         else {game->pointer.x=px;game->pointer.y=py;game->pointer.visible=true;}
         if(m->action==KITTYIN_MOUSE_PRESS||m->action==KITTYIN_MOUSE_RELEASE)(void)kb_pointer_button(&game->pointer,&game->camera,m->button,m->action==KITTYIN_MOUSE_PRESS,(double)game->width,(double)game->height,0.0,interactive?&game->world.balls[0]:NULL,interactive?&game->aim:NULL);
@@ -178,12 +179,13 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     if(key->action!=KITTYKB_ACTION_PRESS&&key->action!=KITTYKB_ACTION_REPEAT)return;
     ui_command=kb_ui_command_from_key(key->key);
     if(ui_command==KB_UI_COMMAND_QUIT){kilix_game_host_request_stop(host);return;}
-    if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&game->controller);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
+    if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&game->controller);kb_pointer_focus_lost(&game->pointer);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
     if(game->controller.settings){bool changed=false;if(key->key==KITTYKB_KEY_UP)changed=kb_controller_settings_input(&game->controller,&game->settings,-1,0,false);else if(key->key==KITTYKB_KEY_DOWN)changed=kb_controller_settings_input(&game->controller,&game->settings,1,0,false);else if(key->key==KITTYKB_KEY_LEFT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,-1,false);else if(key->key==KITTYKB_KEY_RIGHT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,1,false);else if(key->key==KITTYKB_KEY_ENTER)changed=kb_controller_settings_input(&game->controller,&game->settings,0,0,true);if(changed){apply_settings(game);(void)save_settings(game);queue_cue(game,key->key==KITTYKB_KEY_ENTER?KB_AUDIO_CUE_UI_CONFIRM:KB_AUDIO_CUE_UI_MOVE,850);flush_audio(game);}return;}
-    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&game->controller);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
+    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&game->controller);kb_pointer_focus_lost(&game->pointer);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
     if(game->controller.help)return;
     if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){
         (void)kb_controller_toggle_pause(&game->controller,&game->match);
+        kb_pointer_focus_lost(&game->pointer);
         queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);
         return;
     }
@@ -207,8 +209,8 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     else if(key->key=='v'||key->key=='V')kb_camera_orbit(&game->camera,0.10,0.0);
     else if(key->key=='w'||key->key=='W')kb_camera_orbit(&game->camera,0.0,0.07);
     else if(key->key=='s'||key->key=='S')kb_camera_orbit(&game->camera,0.0,-0.07);
-    else if(key->key==KITTYKB_KEY_UP)game->power=fmin(1.0,game->power+0.03);
-    else if(key->key==KITTYKB_KEY_DOWN)game->power=fmax(0.05,game->power-0.03);
+    else if(key->key==KITTYKB_KEY_UP)game->power=fmin(1.0,game->power+0.05);
+    else if(key->key==KITTYKB_KEY_DOWN)game->power=fmax(0.05,game->power-0.05);
     else if(key->key=='j'||key->key=='J')game->spin_x=fmax(-0.9,game->spin_x-0.1);
     else if(key->key=='l'||key->key=='L')game->spin_x=fmin(0.9,game->spin_x+0.1);
     else if(key->key=='i'||key->key=='I')game->spin_y=fmin(0.9,game->spin_y+0.1);

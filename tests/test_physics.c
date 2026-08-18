@@ -15,6 +15,8 @@ static void test_profile_and_invariants(void) {
     kb_physics_profile p=kb_physics_default_profile(); CHECK(kb_physics_profile_valid(&p));
     p.ball_mass=0; CHECK(!kb_physics_profile_valid(&p));
     kb_physics_world w=world(); CHECK(kb_physics_world_valid(&w));
+    {kb_physics_world changed=w;changed.profile.rolling_friction*=1.01;
+     CHECK(kb_physics_world_valid(&changed));CHECK(kb_physics_hash(&changed)!=kb_physics_hash(&w));}
     w.balls[0].position.x=NAN; CHECK(!kb_physics_world_valid(&w)); CHECK(kb_physics_hash(&w)==0);
 }
 

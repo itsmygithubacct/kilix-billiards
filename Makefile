@@ -66,6 +66,7 @@ TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cl
 TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules
 TEST_REPLAY_NAMES = test_replay_verify
+TEST_PROPERTY_NAMES = test_property
 TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
@@ -158,6 +159,9 @@ test-rules: $(call test_bins,$(TEST_RULES_NAMES))
 test-replay: $(call test_bins,$(TEST_REPLAY_NAMES))
 	@set -eu; for test_bin in $^; do "$$test_bin"; done
 
+test-property: $(call test_bins,$(TEST_PROPERTY_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
 test-render: $(call test_bins,$(TEST_RENDER_NAMES))
 	@set -eu; for test_bin in $^; do "$$test_bin"; done
 
@@ -242,8 +246,8 @@ analyze:
 	$(MAKE) clean
 	$(MAKE) CFLAGS='-O2 -g -std=c11 $(WARNINGS) -Werror -ffp-contract=off' test
 
-benchmark: all
-	$(BIN) --selftest 1337 100
+benchmark: $(BUILD_DIR)/tests/test_performance
+	$(BUILD_DIR)/tests/test_performance
 
 _package: all
 	tools/safe-rm-tree.sh "$(PACKAGE_STAGE)"
@@ -314,7 +318,7 @@ release-check-gpu:
 		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-install" test-install
 	$(MAKE) package-gpu
 
-release-check: release-check-portable release-check-gpu
+release-check: release-check-portable release-check-gpu test-property benchmark
 	$(MAKE) check-audio
 	$(MAKE) test-assets
 	$(MAKE) test-uninstall-safety
@@ -323,7 +327,7 @@ release-check: release-check-portable release-check-gpu
 clean:
 	tools/safe-rm-tree.sh "$(BUILD_DIR)" "$(BIN_DIR)"
 
-.PHONY: all test test-fast test-physics test-rules test-replay test-render test-platform \
+.PHONY: all test test-fast test-physics test-rules test-replay test-property test-render test-platform \
 	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
 	test-uninstall-safety analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \

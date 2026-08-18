@@ -281,7 +281,14 @@ static void cloth(kb_physics_world*w,double dt) {
       if(s>p->slide_speed){double dv=fmin(s,p->sliding_friction*p->gravity*dt);kb_vec3 d=mul(slip,-dv/s);b->linear_velocity=add(b->linear_velocity,d);
         double inertia=.4*p->ball_mass*p->ball_radius*p->ball_radius;
         b->angular_velocity=add(b->angular_velocity,mul(cross(r,mul(d,p->ball_mass)),1/inertia));}
-      else {double v=hypot(b->linear_velocity.x,b->linear_velocity.y),dv=p->rolling_friction*p->gravity*dt;
+      else {double inertia=.4*p->ball_mass*p->ball_radius*p->ball_radius;
+        /* Project the residual contact slip onto the rolling constraint with a
+           physically bounded static-friction impulse.  Directly overwriting
+           omega from v can create rotational energy near the regime boundary. */
+        kb_vec3 d=mul(slip,-1.0/(1.0+p->ball_mass*p->ball_radius*p->ball_radius/inertia));
+        b->linear_velocity=add(b->linear_velocity,d);
+        b->angular_velocity=add(b->angular_velocity,mul(cross(r,mul(d,p->ball_mass)),1/inertia));
+        double v=hypot(b->linear_velocity.x,b->linear_velocity.y),dv=p->rolling_friction*p->gravity*dt;
         if(v<=dv)b->linear_velocity.x=b->linear_velocity.y=0;else{double q=(v-dv)/v;b->linear_velocity.x*=q;b->linear_velocity.y*=q;}
         b->angular_velocity.x=-b->linear_velocity.y/p->ball_radius;b->angular_velocity.y=b->linear_velocity.x/p->ball_radius;}
       double wz=fabs(b->angular_velocity.z),dw=p->spinning_friction*p->gravity*dt/p->ball_radius;
@@ -322,7 +329,8 @@ double kb_physics_kinetic_energy(const kb_physics_world*w){if(!w)return 0;double
 static void hash_byte(uint64_t*h,uint8_t v){*h^=v;*h*=UINT64_C(1099511628211);}
 static void hash_u64(uint64_t*h,uint64_t v){for(unsigned i=0;i<8;++i)hash_byte(h,(uint8_t)(v>>(8*i)));}
 static void hash_double(uint64_t*h,double d){uint64_t u;if(d==0)d=0;memcpy(&u,&d,8);hash_u64(h,u);}
-uint64_t kb_physics_hash(const kb_physics_world*w){if(!kb_physics_world_valid(w))return 0;uint64_t h=UINT64_C(1469598103934665603);hash_u64(&h,w->tick);
+uint64_t kb_physics_hash(const kb_physics_world*w){if(!kb_physics_world_valid(w))return 0;uint64_t h=UINT64_C(1469598103934665603);const kb_physics_profile*p=&w->profile;
+ hash_double(&h,p->ball_radius);hash_double(&h,p->ball_mass);hash_double(&h,p->table_half_width);hash_double(&h,p->table_half_length);hash_double(&h,p->pocket_radius);hash_double(&h,p->gravity);hash_double(&h,p->ball_restitution);hash_double(&h,p->cushion_restitution);hash_double(&h,p->contact_friction);hash_double(&h,p->sliding_friction);hash_double(&h,p->rolling_friction);hash_double(&h,p->spinning_friction);hash_double(&h,p->slide_speed);hash_double(&h,p->sleep_linear_speed);hash_double(&h,p->sleep_angular_speed);hash_u64(&h,p->sleep_ticks);hash_double(&h,p->toi_epsilon);hash_double(&h,p->simultaneous_epsilon);hash_double(&h,p->collision_slop);hash_double(&h,p->correction_cap);hash_u64(&h,w->tick);
  for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];hash_byte(&h,b->id);hash_byte(&h,b->kind);hash_byte(&h,(uint8_t)b->active);hash_byte(&h,(uint8_t)b->pocketed);
    hash_double(&h,b->position.x);hash_double(&h,b->position.y);hash_double(&h,b->position.z);
    hash_double(&h,b->linear_velocity.x);hash_double(&h,b->linear_velocity.y);hash_double(&h,b->linear_velocity.z);
