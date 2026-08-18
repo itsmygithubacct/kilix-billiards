@@ -88,11 +88,20 @@ semantics, qualitative outcomes, and reviewed final authority hashes.
 - Run scalar and GL contact-sheet review on the same named scene and release
   revision. Semantic probes intentionally do not require pixel identity.
 
-`make contact-sheet` produces provenance-bound `scalar/aim.ppm` and
-`gl/aim.ppm` artifacts from the same seed-1337 aim state at 640x400, plus
-`SHA256SUMS`. The GL artifact uses the production `kb_gpu_scene` through a real
-surfaceless EGL/OpenGL context; the scalar artifact uses the public named
-`--render-test` command. Reviewers must still inspect both images.
+`make contact-sheet` produces a byte-exact scalar matrix at 640x400 for the
+named `transform`, `clipping`, `depth`, `uv`, `lighting-material`,
+`ball-orientation-livery`, `shadow`, and `ui` scenes. These scenes use the
+production renderer and the same seed-1337 match/physics descriptions as the
+game; the matrix does not contain a second test renderer. The target verifies
+`SCALAR-SHA256SUMS` against `tests/scalar-goldens.sha256` and also emits the
+production `gl/aim.ppm` evidence and `GL-SHA256SUMS` through a real surfaceless
+EGL/OpenGL context.
+
+An intentional scalar visual change is reviewed by generating the contact
+sheet, inspecting every affected image, and only then updating
+`tests/scalar-goldens.sha256`. Unreviewed byte drift makes `make contact-sheet`
+fail. The scalar hashes establish deterministic output; reviewers must still
+inspect scalar and GL images for semantic correctness.
 
 ## Local Kilix 0.2.0 hardware run
 

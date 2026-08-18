@@ -137,10 +137,24 @@ static int run_selftest(uint64_t seed,uint32_t shots) {
     return 0;
 }
 
-static bool render_scene(const char *id,kb_match *match,kb_render_state *state,
+static bool render_scene(const char *id,kb_physics_world *world,kb_match *match,kb_render_state *state,
                          kb_ui_hud_model *hud) {
     bool ball_in_hand=false,paused=false;
     if(strcmp(id,"aim")==0) {}
+    else if(strcmp(id,"transform")==0) state->camera=KB_RENDER_CAMERA_OVERHEAD;
+    else if(strcmp(id,"clipping")==0) {state->aim_turns=.98;state->power=1;state->called_pocket=1;}
+    else if(strcmp(id,"depth")==0) {state->camera=KB_RENDER_CAMERA_OVERHEAD;state->show_aim_guide=false;}
+    else if(strcmp(id,"uv")==0||strcmp(id,"ball-orientation-livery")==0) {
+        kb_physics_profile profile=world->profile;for(unsigned i=0;i<KB_MAX_BALLS;++i)world->balls[i].active=false;
+        kb_physics_ball_set(world,1,(kb_vec3){-.22,0,profile.ball_radius});
+        kb_physics_ball_set(world,8,(kb_vec3){0,0,profile.ball_radius});
+        kb_physics_ball_set(world,9,(kb_vec3){.22,0,profile.ball_radius});
+        if(strcmp(id,"ball-orientation-livery")==0){world->balls[1].orientation=(kb_quat){.24,.31,.11,.91};world->balls[8].orientation=(kb_quat){-.18,.42,.09,.88};world->balls[9].orientation=(kb_quat){.35,-.16,.21,.90};}
+        state->show_aim_guide=false;
+    }
+    else if(strcmp(id,"lighting-material")==0) state->show_controls=false;
+    else if(strcmp(id,"shadow")==0) {for(unsigned i=1;i<KB_MAX_BALLS;++i)world->balls[i].active=false;state->show_aim_guide=false;}
+    else if(strcmp(id,"ui")==0) state->help=true;
     else if(strcmp(id,"overhead")==0) state->camera=KB_RENDER_CAMERA_OVERHEAD;
     else if(strcmp(id,"ball-in-hand")==0) {
         match->phase=KB_PHASE_BALL_IN_HAND;ball_in_hand=true;state->placing_cue=true;
@@ -170,7 +184,7 @@ static int render_test(const char *directory,const char *scene_id) {
     state.match=&match;
     if(length<0||(size_t)length>=sizeof path||strchr(scene_id,'/')||strchr(scene_id,'\\')||
        !kb_game_begin(&world,&match,UINT64_C(1337))||
-       !render_scene(scene_id,&match,&state,&hud)||
+       !render_scene(scene_id,&world,&match,&state,&hud)||
        !kb_render_table_state_ppm(&world,&state,path,640,400)) {
         fputs("render-test: invalid scene or output path\n",stderr);return 2;
     }

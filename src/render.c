@@ -142,6 +142,18 @@ static bool draw_scaled(kr3d_device *device, kr3d_mesh_handle mesh,
     return kr3d_draw(device,&draw,&error);
 }
 
+static bool draw_posed(kr3d_device *device,kr3d_mesh_handle mesh,
+                       kr3d_material_handle material,const kb_ball *ball,
+                       float sx,float sy,float sz) {
+    kr3d_quat q={(float)ball->orientation.x,(float)ball->orientation.y,
+                 (float)ball->orientation.z,(float)ball->orientation.w};
+    kr3d_draw_desc draw={.struct_size=sizeof(draw),.mesh=mesh,.material=material,
+      .model=kr3d_mat4_mul(kr3d_mat4_translate((kr3d_vec3){(float)ball->position.x,
+       (float)ball->position.y,(float)ball->position.z}),kr3d_mat4_mul(
+       kr3d_mat4_from_quat(q),kr3d_mat4_scale((kr3d_vec3){sx,sy,sz})))};
+    kr3d_error error;return kr3d_draw(device,&draw,&error);
+}
+
 static bool draw_rotated(kr3d_device *d,kr3d_mesh_handle mesh,kr3d_material_handle mat,
  float x,float y,float z,float sx,float sy,float sz,float angle) {
     float qz=sinf(angle*.5f),qw=cosf(angle*.5f);
@@ -386,13 +398,10 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
     for(i=0;i<KB_MAX_BALLS;++i) if(world->balls[i].active&&!world->balls[i].pocketed) {
         float radius=(float)world->profile.ball_radius;
         kr3d_material_handle base=i>=9?r->ivory:r->ball[i];
-        if(!draw_scaled(r->device,r->sphere,base,(float)world->balls[i].position.x,
-                        (float)world->balls[i].position.y,(float)world->balls[i].position.z,
-                        radius,radius,radius)) goto done;
+        if(!draw_posed(r->device,r->sphere,base,&world->balls[i],radius,radius,radius)) goto done;
         /* Stripes are a slightly wider colored equatorial ellipsoid piercing
            an ivory sphere, giving a genuine white/color/white profile. */
-        if(i>=9&&!draw_scaled(r->device,r->sphere,r->ball[i],(float)world->balls[i].position.x,
-             (float)world->balls[i].position.y,(float)world->balls[i].position.z,
+        if(i>=9&&!draw_posed(r->device,r->sphere,r->ball[i],&world->balls[i],
              radius*1.012f,radius*1.012f,radius*.48f))goto done;
     }
     result.struct_size=sizeof(result);
