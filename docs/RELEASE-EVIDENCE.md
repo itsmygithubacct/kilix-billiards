@@ -227,12 +227,11 @@ block after activation contained frames 177--398: 222 samples over 3.677225403
 seconds (60.0997 Hz). Using nearest-rank p95 over those raw `work_ns` values,
 GPU frame work p95 was **0.831021 ms**.
 
-Input latency used the host's monotonic injection timestamp and the first
-subsequent capture ACK, which is emitted only after Kitty completes the
-DMA-BUF import/copy. The isolated `g` key press was injected at
-1022127789340015 ns; ACK 120 completed at 1022127803810868 ns, for
-**14.470853 ms injection-to-visible-import latency**. This is an end-to-end
-completion measurement, not an FPS proxy.
+The original input-latency calculation for this run used a `g` key press and
+the next capture ACK. That key is not mapped by the game, so it did not require
+a visible state change and the ACK could only describe the continuously
+animated stream. The former 14.470853 ms number is invalid as input-to-visible
+evidence and is retained here only to make the superseded methodology explicit.
 
 Bounded raw evidence is retained under
 `~/.local/gpu_terminal/kilix/state/gate-f-20260818-qualified-final/`:
@@ -258,14 +257,11 @@ block covered frames 982--1161: 180 samples in 2.983332420 seconds, or
 
 The retained user-facing screenshot was visually inspected: HUD text is upright
 and readable left-to-right, the cue and table direction are unmirrored, and the
-full 1280x720 viewport is populated. A host X11 key injection was logged at
-1024976729648206 ns and the first subsequent completed import ACK at
-1024978654855667 ns, measuring **1,925.207461 ms** input-to-visible-import
-latency. This is an exact measurement, but it is a latency regression: the
-first production frame after that idle input spent 1.909566527 seconds in frame
-work. The revision set therefore passes startup, transport, orientation, and
-steady 60 Hz throughput, but does not retain the earlier candidate's low-latency
-result.
+full 1280x720 viewport is populated. The attempted latency sample again used
+unmapped `g`, and its input timestamps were from a later launch than the
+retained game/capture traces. The former 1,925.207461 ms claim is therefore
+invalid rather than a release regression. A subsequent mapped-input diagnostic
+run did reproduce a real cold-buffer stall and led to the correction below.
 
 The final lifecycle run launched its command through a Kitty session entry with
 `KITTY_PTY_BROKER_BYPASS=1`, injected Escape through the visible Kitty window,
@@ -283,6 +279,44 @@ Raw evidence is retained under
 `043c9355a8ecd2986b90d42a5caf01d7f2069ee100b7dab2d2a518ab2fb50a65`,
 and `final3-orientation.png`
 `669fd8b2a3fac56e38df76f255c0a5e093d17a79ed2af844db58e2208cbdebbc`.
+
+## Corrected exact-final mapped-input qualification
+
+Game revision `065c8f2`, SDK provider `e923833`, host revision `b4c4987`, and
+nested Kitty revision `5943174` were rebuilt and exercised at 1280x720 and a
+requested 60 Hz. The diagnostic run used mapped `C`, which rotates the camera
+and necessarily dirties the production scene. Before the fix, the same-session
+trace localized a 1.909942079-second cold wake to scene drawing; deeper tracing
+placed 1.897631420 seconds in `kr3d_gl_frame_begin`/`glClear`, while request and
+swap remained small. The nested Wayland/PipeWire EGL buffer queue had gone cold
+because a static visible game stopped committing frames. The release game now
+keeps visible nested presentation advancing through its bounded 60 Hz frame
+pacer, while compositor suspension still disables rendering.
+
+After more than six seconds of nominally idle presentation, mapped `C` was
+injected at 1025614057862395 ns. Production frame 799 began at
+1025614059121532 ns (**1.259137 ms** after injection), completed scene draw and
+swap at 1025614059736031 ns (0.568806 ms draw, 0.039920 ms swap), and the first
+corresponding completed DMA-BUF import ACK arrived at 1025614074025019 ns.
+The corrected end-to-end injection-to-visible-import latency is therefore
+**16.162624 ms**, within one 60 Hz period. A 300-frame steady window (frames
+700--999) covered 4.982670497 seconds (**60.007982 Hz**) with nearest-rank
+frame-work p95 **0.793985 ms**.
+
+The final screenshot was visually inspected as upright, left-to-right, and
+fully populated. The trace reached 2,000 produced frames with continuous
+ready/lease/ACK progression. Escape was injected through the isolated window;
+the corresponding app, compositor, capture, broker, and session processes were
+absent afterward. Raw evidence is retained under
+`~/.local/gpu_terminal/kilix/state/gate-f-20260818-game065c8f2-final/`:
+`apprun-input.raw.log` SHA-256
+`e71cb0ce641aa5c8075f255db70b4de1ceeeef60eba2853070dae921c0879bea`,
+`capture-lease-ack.raw.log`
+`267f826da5e82d8cc95679ca7d74f8eb6fd5b60b17770cc00ef4061b8864a96b`,
+`game-frame-work.raw.log`
+`be49f1ab29f1378ceefe97726f40f3fae230295176d0d82cee6bda455dc984ea`,
+and `orientation.png`
+`3ae4e591c61cb8b545e12d5df32e939b8bc5e34a63e756ac23d899c20fa03e8e`.
 
 ## Paired scalar/GL named-scene qualification
 
