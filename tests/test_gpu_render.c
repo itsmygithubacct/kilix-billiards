@@ -133,7 +133,7 @@ int main(int argc,char **argv)
     CHECK(make_table(device,&table)&&make_sphere(device,&sphere));
     uint32_t pixels[64u*32u];CHECK(kb_ball_texture_generate(9,pixels,64,32));
     kr3d_texture_desc texture_desc={sizeof texture_desc,64,32,pixels,
-      KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP};
+      KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP,0,NULL};
     CHECK(kr3d_gl_texture_create(device,&texture_desc,&texture,&error));
     kr3d_material_desc material={sizeof material,0,UINT32_C(0xff275e14),0,KR3D_ALPHA_OPAQUE,.5f,.8f,.08f};
     CHECK(kr3d_gl_material_create(device,&material,&cloth,&error));

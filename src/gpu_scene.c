@@ -25,6 +25,8 @@
 #define STACKS 20u
 #define BALL_TEXTURE_WIDTH 128u
 #define BALL_TEXTURE_HEIGHT 64u
+#define BALL_TEXTURE_MIPS 8u
+#define BALL_TEXTURE_TEXELS 10923u
 #define SPHERE_VERTS ((STACKS+1u)*(SLICES+1u))
 #define SPHERE_INDEXES (STACKS*SLICES*6u)
 
@@ -50,9 +52,10 @@ static bool quad(kb_gpu_scene*s)
  kr3d_mesh_desc d={sizeof d,v,4,i,6};kr3d_error e;return kr3d_gl_mesh_create(s->d,&d,&s->quad,&e);}
 static bool sphere(kb_gpu_scene*s)
 {kr3d_vertex v[SPHERE_VERTS];uint32_t idx[SPHERE_INDEXES];unsigned st,sl,at=0;for(st=0;st<=STACKS;++st){float tv=(float)st/(float)STACKS,p=tv*PI_F;for(sl=0;sl<=SLICES;++sl){float u=(float)sl/(float)SLICES,t=u*2*PI_F,x=sinf(p)*cosf(t),y=sinf(p)*sinf(t),z=cosf(p);v[st*(SLICES+1u)+sl]=(kr3d_vertex){{x,y,z},{x,y,z},{u,tv},UINT32_MAX};}}for(st=0;st<STACKS;++st)for(sl=0;sl<SLICES;++sl){uint32_t a=st*(SLICES+1u)+sl,b=a+SLICES+1u;idx[at++]=a;idx[at++]=b;idx[at++]=a+1u;idx[at++]=a+1u;idx[at++]=b;idx[at++]=b+1u;}kr3d_mesh_desc d={sizeof d,v,SPHERE_VERTS,idx,SPHERE_INDEXES};kr3d_error e;return kr3d_gl_mesh_create(s->d,&d,&s->sphere,&e);}
+static void ball_mips(uint32_t*p){uint32_t sw=BALL_TEXTURE_WIDTH,sh=BALL_TEXTURE_HEIGHT;size_t source=0,target=(size_t)sw*sh;for(unsigned level=1;level<BALL_TEXTURE_MIPS;++level){uint32_t dw=sw>1?sw/2:1,dh=sh>1?sh/2:1;for(uint32_t y=0;y<dh;++y)for(uint32_t x=0;x<dw;++x){uint32_t sum[4]={0};for(uint32_t yy=0;yy<2&&y*2+yy<sh;++yy)for(uint32_t xx=0;xx<2&&x*2+xx<sw;++xx){uint32_t v=p[source+(size_t)(y*2+yy)*sw+x*2+xx];for(unsigned c=0;c<4;++c)sum[c]+=(v>>(c*8u))&255u;}uint32_t count=(sw>1?2u:1u)*(sh>1?2u:1u),v=0;for(unsigned c=0;c<4;++c)v|=((sum[c]+count/2u)/count)<<(c*8u);p[target+(size_t)y*dw+x]=v;}source=target;target+=(size_t)dw*dh;sw=dw;sh=dh;}}
 bool kb_gpu_scene_init_fault(kb_gpu_scene*s,unsigned w,unsigned h,bool readback,
                              kr3d_gl_fault fault)
-{uint32_t pixels[BALL_TEXTURE_WIDTH*BALL_TEXTURE_HEIGHT],*help_pixels=NULL;kr3d_device_desc d={sizeof d,4,20,32,8192,8192};
+{uint32_t pixels[BALL_TEXTURE_TEXELS],*help_pixels=NULL;kr3d_device_desc d={sizeof d,4,20,32,8192,8192};
  kr3d_gl_options o={sizeof o,readback,readback,fault};kr3d_error e={0};unsigned i;if(!s)return false;*s=(kb_gpu_scene){0};if(!w||!h)return scene_failure(s,KB_GPU_FAILURE_SCENE_INIT,NULL,"invalid scene dimensions");
  s->hud_staging=malloc((size_t)KB_UI_HUD_WIDTH*KB_UI_HUD_HEIGHT*sizeof(*s->hud_staging));
  s->settings_staging=malloc((size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT*sizeof(*s->settings_staging));
@@ -62,10 +65,12 @@ bool kb_gpu_scene_init_fault(kb_gpu_scene*s,unsigned w,unsigned h,bool readback,
  !material(s,rgba(240,225,137),&s->guide)||!material(s,rgba(188,139,73),&s->cue)||!material(s,rgba(8,25,18),&s->shadow)||
  !material(s,rgba(5,7,9),&s->cursor_dark)||!material(s,rgba(245,248,242),&s->cursor_light)||
  !material(s,rgba(245,192,45),&s->pivot)||!material(s,rgba(35,220,225),&s->drag))goto fail;
- for(i=0;i<KB_MAX_BALLS;++i){kr3d_texture_desc texture={sizeof texture,BALL_TEXTURE_WIDTH,BALL_TEXTURE_HEIGHT,pixels,KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP};
-  if(!kb_ball_texture_generate((uint8_t)i,pixels,BALL_TEXTURE_WIDTH,BALL_TEXTURE_HEIGHT)||!kr3d_gl_texture_create(s->d,&texture,&s->ball_texture[i],&e)||!textured_material(s,s->ball_texture[i],&s->balls[i]))goto fail;}
+ for(i=0;i<KB_MAX_BALLS;++i){kr3d_texture_desc texture={sizeof texture,BALL_TEXTURE_WIDTH,BALL_TEXTURE_HEIGHT,pixels,KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP,BALL_TEXTURE_MIPS,pixels};
+  if(!kb_ball_texture_generate((uint8_t)i,pixels,BALL_TEXTURE_WIDTH,BALL_TEXTURE_HEIGHT))goto fail;
+  ball_mips(pixels);
+  if(!kr3d_gl_texture_create(s->d,&texture,&s->ball_texture[i],&e)||!textured_material(s,s->ball_texture[i],&s->balls[i]))goto fail;}
  help_pixels=malloc((size_t)KB_UI_HELP_WIDTH*KB_UI_HELP_HEIGHT*sizeof(*help_pixels));if(!help_pixels)goto fail;
- {kr3d_texture_desc texture={sizeof texture,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT,help_pixels,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};
+ {kr3d_texture_desc texture={sizeof texture,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT,help_pixels,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP,0,NULL};
   bool ok=kb_ui_help_rgba(help_pixels,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT)&&kr3d_gl_texture_create(s->d,&texture,&s->help_texture,&e)&&textured_material(s,s->help_texture,&s->help);free(help_pixels);help_pixels=NULL;if(!ok)goto fail;}
  s->failure=(kb_gpu_failure){0};return true;
 fail:{kb_gpu_failure failure={.stage=KB_GPU_FAILURE_SCENE_INIT,.technical_code=(int32_t)e.code};(void)snprintf(failure.message,sizeof failure.message,"%s",e.message[0]?e.message:"scene resource creation failed");free(help_pixels);kb_gpu_scene_destroy(s);s->failure=failure;return false;}}
@@ -75,17 +80,17 @@ static bool refresh_hud(kb_gpu_scene*s,const kb_ui_hud_model*model)
 {uint32_t*p;kr3d_error e={0};if(!s||!model||!s->hud_staging)return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,NULL,"invalid HUD state");if(s->hud_ready&&memcmp(&s->hud_model,model,sizeof(*model))==0)return true;
  p=s->hud_staging;
  if(!kb_ui_hud_rgba(model,p,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT))return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,NULL,"HUD rasterization failed");
- if(s->hud_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p};
+ if(s->hud_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p,0};
   if(!kr3d_gl_texture_update(s->d,s->hud_texture,&update,&e))return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,&e,"HUD texture update failed");
   ++s->stats.texture_updates;}
- else{kr3d_texture_desc texture={sizeof texture,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};
+ else{kr3d_texture_desc texture={sizeof texture,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP,0,NULL};
   if(!kr3d_gl_texture_create(s->d,&texture,&s->hud_texture,&e)||!textured_material(s,s->hud_texture,&s->hud))return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,&e,"HUD texture creation failed");
   ++s->stats.texture_creates;}
  s->hud_model=*model;s->hud_ready=true;return true;}
 static bool refresh_settings(kb_gpu_scene*s,const kb_settings*settings,unsigned selected)
 {uint32_t*p;kr3d_error e={0};bool ok;if(!s||!settings||!s->settings_staging)return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,NULL,"invalid settings panel state");if(s->settings_ready&&s->setting_row==selected&&memcmp(&s->settings_model,settings,sizeof(*settings))==0)return true;p=s->settings_staging;
- ok=kb_ui_settings_rgba(settings,selected,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT);if(ok&&s->settings_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p};ok=kr3d_gl_texture_update(s->d,s->settings_texture,&update,&e);}
- else if(ok){kr3d_texture_desc texture={sizeof texture,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};ok=kr3d_gl_texture_create(s->d,&texture,&s->settings_texture,&e)&&textured_material(s,s->settings_texture,&s->settings);}
+ ok=kb_ui_settings_rgba(settings,selected,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT);if(ok&&s->settings_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p,0};ok=kr3d_gl_texture_update(s->d,s->settings_texture,&update,&e);}
+ else if(ok){kr3d_texture_desc texture={sizeof texture,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP,0,NULL};ok=kr3d_gl_texture_create(s->d,&texture,&s->settings_texture,&e)&&textured_material(s,s->settings_texture,&s->settings);}
  if(ok){if(s->settings_ready)++s->stats.texture_updates;else ++s->stats.texture_creates;s->settings_model=*settings;s->setting_row=selected;s->settings_ready=true;return true;}return scene_failure(s,KB_GPU_FAILURE_DRAW_SUBMIT,&e,"settings texture update failed");}
 void kb_gpu_scene_destroy(kb_gpu_scene*s){if(!s)return;kr3d_gl_device_destroy(s->d);free(s->hud_staging);free(s->settings_staging);memset(s,0,sizeof*s);}
 static bool scaled(kb_gpu_scene*s,kr3d_mesh_handle mesh,kr3d_material_handle mat,float x,float y,float z,float sx,float sy,float sz)
