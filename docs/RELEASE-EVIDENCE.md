@@ -241,41 +241,48 @@ Bounded raw evidence is retained under
 `capture-lease-ack.raw.log` `da0b939b5979e1140c66b7192922c5ea0ce20658da4856a2e5f9b46c7c19a55f`,
 and `orientation.png` `6ea439cba977a03135efaccebbfab11ca6c8e19b57e3732f55b0f5387d4246b0`.
 
-## Exact-final hardware requalification blocker
+## Exact-final hardware requalification
 
 An exact-final rerun on 2026-08-18 used game revision `5b75097`, SDK provider
 `e923833`, host revision `b4c4987`, and nested Kitty revision `5943174`. The
-game was rebuilt at that revision and launched twice through fresh source-Kitty
-processes with matched private outer/child session roots, 1280x720 size, and a
-requested 60 Hz capture rate. The active user session and the earlier retained
-qualification window were not used or stopped.
+game was rebuilt at that revision. Fresh source-Kitty processes used matched
+private outer/child session roots, 1280x720 size, and a requested 60 Hz rate.
+Critically, `KILIX_GPU_DMABUF_IMPORT=1` was present in the outer Kitty process
+environment before its child was created. This supersedes the preceding failed
+attempt, whose outer process omitted that required launch-contract flag.
 
-Both attempts negotiated PipeWire format 8 at 1280x720 and entered streaming,
-but did not produce a visible imported frame. The bounded trace on the second
-attempt recorded three ready events, three leases, zero acknowledgements, and
-three declines. Kitty diagnosed every decline as `stage=egl-context` with code
-`0x3000`: the source X11 Kitty process had no current EGL context at import
-time. Because no import ACK completed, orientation, sustained 60 Hz throughput,
-frame-work p95, and input-to-visible ACK latency cannot truthfully be reported
-for this exact revision set. The successful measurements in the preceding
-section remain evidence for their stated older game/SDK revisions only.
+PipeWire negotiated format 8 at 1280x720. The retained transport trace contains
+1,301 ready, lease, and ACK events with zero declines. An input-driven steady
+block covered frames 982--1161: 180 samples in 2.983332420 seconds, or
+60.000018 Hz. Its nearest-rank GPU frame-work p95 was **0.829824 ms**.
 
-Closing the source Kitty window did not unwind the detached PTY broker and its
-application/capture tree within the nine-second audit. The exact qualification
-tree was then terminated by its isolated process groups; the user session and
-the retained earlier qualification process remained alive. Thus the exact-final
-rerun also fails the exercised close/no-orphan requirement.
+The retained user-facing screenshot was visually inspected: HUD text is upright
+and readable left-to-right, the cue and table direction are unmirrored, and the
+full 1280x720 viewport is populated. A host X11 key injection was logged at
+1024976729648206 ns and the first subsequent completed import ACK at
+1024978654855667 ns, measuring **1,925.207461 ms** input-to-visible-import
+latency. This is an exact measurement, but it is a latency regression: the
+first production frame after that idle input spent 1.909566527 seconds in frame
+work. The revision set therefore passes startup, transport, orientation, and
+steady 60 Hz throughput, but does not retain the earlier candidate's low-latency
+result.
+
+The final lifecycle run launched its command through a Kitty session entry with
+`KITTY_PTY_BROKER_BYPASS=1`, injected Escape through the visible Kitty window,
+and waited nine seconds. The app runner, game, capture, shared host, Weston,
+PipeWire, sockets, and isolated session tree were all absent. The active user
+session and earlier retained qualification window remained alive.
 
 Raw evidence is retained under
-`~/.local/gpu_terminal/kilix/state/gate-f-20260818-game5b75097/`:
+`~/.local/gpu_terminal/kilix/state/gate-f-20260818-game5b75097-pass/`:
 `capture-lease-ack.raw.log` SHA-256
-`3c1adb8748b0a5918e658b86999651a948d857610ca612fcd6b55ac485264e2a`,
+`03b593f925b3454590286083c81732e2d5b5380ba8ba68f3ad1d0fce7474da78`,
 `game-frame-work.raw.log`
-`03f14f12cd9dfa410544965c660d0f7673d1bb2501af21ac976d6f96c66a92f8`,
-`apprun-input-retry.raw.log`
-`5cf0051fdd51adb6be3d4721ed8d4fa941f186dc250614730a66f32cb331556b`,
-and `weston.log`
-`59b0930c1c8a888d3927be7b5abdc6d8b3fedfcb4f69d33250dbfb5c81559ab2`.
+`b96bfb0e2c6a3b062f8b83d5054f372254357802ab8ffa11b1347b136b6fe17d`,
+`final3-apprun-input.raw.log`
+`043c9355a8ecd2986b90d42a5caf01d7f2069ee100b7dab2d2a518ab2fb50a65`,
+and `final3-orientation.png`
+`669fd8b2a3fac56e38df76f255c0a5e093d17a79ed2af844db58e2208cbdebbc`.
 
 ## Paired scalar/GL named-scene qualification
 
