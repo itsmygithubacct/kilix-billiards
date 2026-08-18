@@ -180,7 +180,7 @@ static void candidate_add(contact *cs,size_t cap,size_t *n,bool *overflow,contac
 {if(*n<cap)cs[(*n)++]=c;else *overflow=true;}
 
 static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap,
-                         bool *overflow) {
+                         bool *overflow,bool reverse) {
     size_t n=0;double r=2*w->profile.ball_radius,eps=w->profile.toi_epsilon;
     *overflow=false;
     for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active)
@@ -204,6 +204,7 @@ static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap,
           candidate_add(cs,cap,&n,overflow,(contact){CONTACT_POCKET,i,p,t,{0,0,0}});
       }
     }
+    if(reverse)for(size_t i=0;i<n/2;++i){contact q=cs[i];cs[i]=cs[n-1-i];cs[n-1-i]=q;}
     for(size_t i=1;i<n;++i){contact q=cs[i];size_t j=i;while(j&&earlier(&q,&cs[j-1],w->profile.simultaneous_epsilon)){cs[j]=cs[j-1];--j;}cs[j]=q;}
     return n;
 }
@@ -301,9 +302,9 @@ static void cloth(kb_physics_world*w,double dt) {
     }
 }
 
-bool kb_physics_step(kb_physics_world*w){if(!w||!kb_physics_world_valid(w))return false;w->event_count=0;w->exhausted=false;double rem=KB_PHYSICS_DT,elapsed=0;
+static bool step_ordered(kb_physics_world*w,bool reverse){if(!w||!kb_physics_world_valid(w))return false;w->event_count=0;w->exhausted=false;double rem=KB_PHYSICS_DT,elapsed=0;
     if(!correct_penetrations(w)){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,0,0);return false;}
-    for(unsigned it=0;rem>w->profile.toi_epsilon&&it<KB_EVENT_LIMIT;++it){contact cs[KB_CONTACT_CANDIDATE_CAPACITY];bool overflow=false;size_t n=candidates(w,rem,cs,KB_CONTACT_CANDIDATE_CAPACITY,&overflow);if(overflow){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,elapsed,0);return false;}if(!n){advance(w,rem);elapsed+=rem;rem=0;break;}
+    for(unsigned it=0;rem>w->profile.toi_epsilon&&it<KB_EVENT_LIMIT;++it){contact cs[KB_CONTACT_CANDIDATE_CAPACITY];bool overflow=false;size_t n=candidates(w,rem,cs,KB_CONTACT_CANDIDATE_CAPACITY,&overflow,reverse);if(overflow){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,elapsed,0);return false;}if(!n){advance(w,rem);elapsed+=rem;rem=0;break;}
       double t=cs[0].t;advance(w,t);elapsed+=t;rem-=t;size_t simultaneous=0;while(simultaneous<n&&cs[simultaneous].t<=t+w->profile.simultaneous_epsilon)++simultaneous;
       for(unsigned pass=0;pass<KB_SOLVER_PASSES;++pass)for(size_t k=0;k<simultaneous;++k){contact*c=&cs[k];double j=0;
         if(c->kind==CONTACT_POCKET){if(pass==0&&w->balls[c->a].active){kb_ball*b=&w->balls[c->a];b->active=false;b->pocketed=true;b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};emit(w,KB_EVENT_POCKET,c->a,c->b,elapsed,0);}continue;}
@@ -318,6 +319,9 @@ bool kb_physics_step(kb_physics_world*w){if(!w||!kb_physics_world_valid(w))retur
     if(!correct_penetrations(w)){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,elapsed,0);return false;}
     cloth(w,KB_PHYSICS_DT);++w->tick;return kb_physics_world_valid(w)&&kb_physics_world_nonoverlapping(w,w->profile.collision_slop*1.01+w->profile.toi_epsilon)&&!w->exhausted;
 }
+
+bool kb_physics_step(kb_physics_world*w){return step_ordered(w,false);}
+bool kb_physics_step_reverse_candidates(kb_physics_world*w){return step_ordered(w,true);}
 
 bool kb_physics_world_valid(const kb_physics_world*w){if(!w||!kb_physics_profile_valid(&w->profile)||w->event_count>KB_MAX_EVENTS)return false;
  for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];if(b->id!=i||!finite3(b->position)||!finite3(b->linear_velocity)||!finite3(b->angular_velocity)||!isfinite(b->orientation.x)||!isfinite(b->orientation.y)||!isfinite(b->orientation.z)||!isfinite(b->orientation.w)||b->position.z<0)return false;if(b->active&&(b->pocketed||fabs(b->position.x)>w->profile.table_half_width+w->profile.pocket_radius||fabs(b->position.y)>w->profile.table_half_length+w->profile.pocket_radius))return false;}return true;}

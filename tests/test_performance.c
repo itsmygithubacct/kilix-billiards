@@ -72,10 +72,15 @@ int main(void)
            " resolution=%ux%u authority=%016" PRIx64 "\n",
            ordinary_p95,break_p95,break_max,break_count,frame_p95,WIDTH,HEIGHT,authority);
     /* Release-document budgets: 1 ms ordinary, 4 ms worst break, 30 fps scalar.
-       These are hard gates on this optimized local build, not claimed hardware qualification. */
+       Instrumented builds retain correctness coverage but cannot represent the
+       optimized release timing contract. */
+#if !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_UNDEFINED__)
     assert(ordinary_p95<UINT64_C(1000000));
     assert(break_max<UINT64_C(4000000));
     assert(frame_p95<UINT64_C(33333334));
+#else
+    puts("performance budgets=not-enforced-instrumented");
+#endif
 
     kb_renderer_destroy(renderer);free(depth);free(color);
     return 0;

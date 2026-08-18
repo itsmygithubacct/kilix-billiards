@@ -1,4 +1,5 @@
 #include "kb_physics.h"
+#include "kb_physics_test.h"
 #include "kb_table.h"
 
 #include <math.h>
@@ -109,6 +110,21 @@ static void test_contact_label_permutation(void) {
     NEAR(a.balls[1].linear_velocity.y,b.balls[0].linear_velocity.y,1e-12);
     NEAR(a.balls[0].angular_velocity.z,b.balls[1].angular_velocity.z,1e-12);
     NEAR(a.balls[1].angular_velocity.z,b.balls[0].angular_velocity.z,1e-12);
+}
+
+static void test_candidate_insertion_permutation(void) {
+    kb_physics_world normal=world(),reverse=world();
+    kb_physics_ball_set(&normal,0,(kb_vec3){-.08,0,normal.profile.ball_radius});
+    kb_physics_ball_set(&normal,1,(kb_vec3){0,0,normal.profile.ball_radius});
+    kb_physics_ball_set(&normal,2,(kb_vec3){.08,0,normal.profile.ball_radius});
+    normal.balls[0].linear_velocity.x=2.0;normal.balls[2].linear_velocity.x=-2.0;
+    reverse=normal;
+    for(unsigned tick=0;tick<600;++tick) {
+        CHECK(kb_physics_step(&normal));
+        CHECK(kb_physics_step_reverse_candidates(&reverse));
+        CHECK(kb_physics_hash(&normal)==kb_physics_hash(&reverse));
+        if(kb_physics_all_sleeping(&normal))break;
+    }
 }
 
 static void test_adversarial_overlap_cluster(void) {
@@ -227,7 +243,7 @@ int main(void) {
     test_profile_and_invariants();test_head_on_ccd();test_no_tunneling();test_cushion();
     test_cushion_spin_coupling();test_ball_contact_spin_and_friction_bound();
     test_penetration_correction_and_overlap_invariant();test_candidate_authority_bound();
-    test_contact_label_permutation();
+    test_contact_label_permutation();test_candidate_insertion_permutation();
     test_adversarial_overlap_cluster();
     test_pocket();test_canonical_pocket_ids();test_pocket_shelf_and_clean_captures();
     test_jaw_rattle_and_mouth_containment();test_friction_sleep_orientation();

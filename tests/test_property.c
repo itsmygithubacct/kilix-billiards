@@ -1,4 +1,5 @@
 #include "kb_game.h"
+#include "kb_physics_test.h"
 
 #include <assert.h>
 #include <inttypes.h>
@@ -43,7 +44,7 @@ int main(void)
             const double before_right=kb_physics_kinetic_energy(&right);
             assert(isfinite(before_left)&&isfinite(before_right));
             if(!kb_physics_step(&left)||!kb_game_forward_events(&left,&left_match)||
-               !kb_physics_step(&right)||!kb_game_forward_events(&right,&right_match)) {
+               !kb_physics_step_reverse_candidates(&right)||!kb_game_forward_events(&right,&right_match)) {
                 fprintf(stderr,"authority failure shot=%u rack=%" PRIu64 " tick=%u command=%u,%u,%d,%d,%u exhausted=%u,%u valid=%u,%u overlap=%u,%u journal=%u,%u\n",
                         shot,rack_seed,tick,shot_command.aim_turns,shot_command.power,
                         shot_command.tip_x,shot_command.tip_y,shot_command.elevation,
