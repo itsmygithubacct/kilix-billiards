@@ -7,9 +7,11 @@ must not be represented as hardware qualification.
 ## Automated evidence
 
 `tests/test_gpu_render.c` creates a real EGL/OpenGL 3.3 context (Mesa surfaceless
-when available), compiles the production GL shaders, renders representative
-textured geometry, reads color and depth back, checks semantic landmarks at
-64x64, 127x73, and 257x193, and exercises frame-state and context-loss errors.
+when available), compiles the production GL shaders, and calls the same
+`kb_gpu_scene` implementation used by the Wayland runtime. It reads the actual
+table/balls/cue/HUD color and depth back, checks semantic evidence at 64x64,
+127x73, and 257x193, proves rendering leaves authority unchanged, and exercises
+frame-state and context-loss errors.
 
 `tests/test_render.c` renders the production scalar billiards scene at 320x200
 and 640x360. It verifies resize bounds, guarded output buffers, distinct table,
@@ -44,7 +46,9 @@ machine run is evidence, not a portable performance guarantee.
 
 `tests/test_property.c` is the release authority campaign. It executes 10,000
 deterministic seeded, validated shot commands through two independently
-initialized worlds and requires matching final fieldwise authority hashes. On
+initialized worlds. The second world reverses raw collision-candidate insertion
+before the mandatory stable sort; the test requires matching final fieldwise
+authority hashes. On
 every tick it rejects non-finite or out-of-bounds state, overlap beyond the
 documented solver tolerance, kinetic-energy increase, solver exhaustion, and
 failure to sleep within the shot bound. The reviewed candidate result at
