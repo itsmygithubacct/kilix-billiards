@@ -6,7 +6,9 @@ if [ "$#" -eq 0 ]; then
     exit 2
 fi
 
-worktree=$(realpath -m -s -- .)
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+worktree=$(realpath -m -- "$script_dir/..")
+temp_root=$(realpath -m -- "${TMPDIR:-/tmp}")
 for requested do
     case $requested in
         ''|/|//|.|..)
@@ -14,10 +16,17 @@ for requested do
             exit 2
             ;;
     esac
-    target=$(realpath -m -s -- "$requested")
+    target=$(realpath -m -- "$requested")
     case $target in
-        /|"$worktree")
+        /|"$worktree"|"$temp_root")
             echo "refusing broad recursive removal target: $target" >&2
+            exit 2
+            ;;
+    esac
+    case $target in
+        "$worktree"/*|"$temp_root"/*) ;;
+        *)
+            echo "refusing recursive removal outside worktree or temporary root: $target" >&2
             exit 2
             ;;
     esac

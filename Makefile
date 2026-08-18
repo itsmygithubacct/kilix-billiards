@@ -253,6 +253,7 @@ test-install: all
 	@test ! -e "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
 
 test-uninstall-safety: all
+	tools/test-safe-rm-tree.sh
 	tools/safe-rm-tree.sh "$(INSTALL_STAGE)"
 	$(MAKE) DESTDIR="$(INSTALL_STAGE)" install
 	@printf '\nlocal administrator note\n' >> "$(INSTALL_STAGE)$(docdir)/README.md"
