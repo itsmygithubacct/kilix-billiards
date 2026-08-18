@@ -1,0 +1,26 @@
+#include "kb_app.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static void usage(FILE *stream) {
+    fputs("usage: kilix-billiards [--help|--version|--rules-test|"
+          "--selftest SEED SHOTS|--render-test OUTPUT.ppm]\n", stream);
+}
+
+int main(int argc, char **argv) {
+    kb_options options;
+    if (argc == 2 && strcmp(argv[1], "--help") == 0) {
+        usage(stdout);
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "--version") == 0) {
+        puts("kilix-billiards " KB_VERSION);
+        return 0;
+    }
+    if (!kb_parse_options(argc, argv, &options)) {
+        usage(stderr);
+        return 2;
+    }
+    return kb_app_run(&options);
+}

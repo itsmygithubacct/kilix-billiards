@@ -1,0 +1,7 @@
+/build/
+/bin/
+/render_*.ppm
+/render_*.png
+*.o
+*.d
+*.tmp

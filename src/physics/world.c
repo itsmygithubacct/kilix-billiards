@@ -1,0 +1,206 @@
+#include "kb_physics.h"
+
+#include <float.h>
+#include <math.h>
+#include <string.h>
+
+enum { KB_EVENT_LIMIT = 128, KB_SOLVER_PASSES = 8 };
+
+typedef enum contact_kind { CONTACT_BALL = 1, CONTACT_CUSHION = 2, CONTACT_POCKET = 3 } contact_kind;
+typedef struct contact {
+    contact_kind kind;
+    uint8_t a, b;
+    double t;
+    kb_vec3 n;
+} contact;
+
+static kb_vec3 add(kb_vec3 a, kb_vec3 b) { return (kb_vec3){a.x+b.x,a.y+b.y,a.z+b.z}; }
+static kb_vec3 sub(kb_vec3 a, kb_vec3 b) { return (kb_vec3){a.x-b.x,a.y-b.y,a.z-b.z}; }
+static kb_vec3 mul(kb_vec3 a, double s) { return (kb_vec3){a.x*s,a.y*s,a.z*s}; }
+static double dot(kb_vec3 a, kb_vec3 b) { return a.x*b.x+a.y*b.y+a.z*b.z; }
+static kb_vec3 cross(kb_vec3 a, kb_vec3 b) { return (kb_vec3){a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x}; }
+static double len(kb_vec3 a) { return sqrt(dot(a,a)); }
+static kb_vec3 unit(kb_vec3 a) { double l=len(a); return l>DBL_MIN?mul(a,1.0/l):(kb_vec3){1,0,0}; }
+static bool finite3(kb_vec3 a) { return isfinite(a.x)&&isfinite(a.y)&&isfinite(a.z); }
+
+kb_physics_profile kb_physics_default_profile(void) {
+    return (kb_physics_profile){.ball_radius=.028575,.ball_mass=.17,
+        .table_half_width=.635,.table_half_length=1.27,.pocket_radius=.065,
+        .gravity=9.80665,.ball_restitution=.93,.cushion_restitution=.78,
+        .contact_friction=.06,.sliding_friction=.20,.rolling_friction=.012,
+        .spinning_friction=.035,.slide_speed=.04,.sleep_linear_speed=.006,
+        .sleep_angular_speed=.12,.sleep_ticks=30,.toi_epsilon=1e-9,
+        .simultaneous_epsilon=1e-8,.collision_slop=1e-6,.correction_cap=.002};
+}
+
+bool kb_physics_profile_valid(const kb_physics_profile *p) {
+    if (!p) return false;
+    const double v[] = {p->ball_radius,p->ball_mass,p->table_half_width,
+        p->table_half_length,p->pocket_radius,p->gravity,p->ball_restitution,
+        p->cushion_restitution,p->contact_friction,p->sliding_friction,
+        p->rolling_friction,p->spinning_friction,p->slide_speed,
+        p->sleep_linear_speed,p->sleep_angular_speed,p->toi_epsilon,
+        p->simultaneous_epsilon,p->collision_slop,p->correction_cap};
+    for (size_t i=0;i<sizeof v/sizeof v[0];++i) if (!isfinite(v[i])||v[i]<0) return false;
+    return p->ball_radius>0 && p->ball_mass>0 && p->table_half_width>2*p->ball_radius &&
+        p->table_half_length>2*p->ball_radius && p->pocket_radius>p->ball_radius &&
+        p->ball_restitution<=1 && p->cushion_restitution<=1 &&
+        p->contact_friction<=1 && p->sleep_ticks>0 && p->toi_epsilon>0;
+}
+
+void kb_physics_world_init(kb_physics_world *w, const kb_physics_profile *p) {
+    if (!w) return;
+    memset(w,0,sizeof *w);
+    w->profile = p && kb_physics_profile_valid(p) ? *p : kb_physics_default_profile();
+    for (uint8_t i=0;i<KB_MAX_BALLS;++i) { w->balls[i].id=i; w->balls[i].orientation.w=1; }
+}
+
+void kb_physics_ball_set(kb_physics_world *w, uint8_t id, kb_vec3 p) {
+    if (!w || id>=KB_MAX_BALLS) return;
+    kb_ball *b=&w->balls[id]; memset(b,0,sizeof *b); b->id=id;b->active=true;
+    b->position=p;b->position.z=w->profile.ball_radius;b->orientation.w=1;
+}
+
+static void emit(kb_physics_world *w, kb_physics_event_kind k,uint8_t a,uint8_t b,double t,double j) {
+    if (w->event_count<KB_MAX_EVENTS) w->events[w->event_count++]=(kb_physics_event){k,a,b,t,j};
+    else w->exhausted=true;
+}
+
+/* Stable quadratic: relative planar swept circles. */
+static bool ball_toi(const kb_ball *a,const kb_ball *b,double r,double max,double eps,double *out) {
+    kb_vec3 p=sub(b->position,a->position),v=sub(b->linear_velocity,a->linear_velocity);p.z=v.z=0;
+    double c=dot(p,p)-r*r, av=dot(p,v), aa=dot(v,v);
+    if (c<=eps) { if (av<0) {*out=0;return true;} return false; }
+    if (aa<=eps || av>=0) return false;
+    double d=av*av-aa*c; if (d < -eps) return false; if (d<0)d=0;
+    double t=c/(-av+sqrt(d));
+    if (t < -eps || t > max+eps) return false;
+    *out=t<0?0:t;
+    return true;
+}
+
+static bool point_toi(const kb_ball *b,kb_vec3 center,double r,double max,double eps,double*out) {
+    kb_ball fixed={0};fixed.position=center;
+    return ball_toi(&fixed,b,r,max,eps,out);
+}
+
+static bool in_pocket(const kb_physics_world *w,const kb_ball *b,uint8_t *id) {
+    const double x=w->profile.table_half_width,y=w->profile.table_half_length,r=w->profile.pocket_radius;
+    const kb_vec3 c[6]={{-x,-y,0},{0,-y,0},{x,-y,0},{-x,y,0},{0,y,0},{x,y,0}};
+    for(uint8_t i=0;i<6;++i){double dx=b->position.x-c[i].x,dy=b->position.y-c[i].y;
+        if(dx*dx+dy*dy<=r*r){*id=i;return true;}}
+    return false;
+}
+
+static void advance(kb_physics_world *w,double dt) {
+    for(unsigned i=0;i<KB_MAX_BALLS;++i) if(w->balls[i].active)
+        w->balls[i].position=add(w->balls[i].position,mul(w->balls[i].linear_velocity,dt));
+}
+
+static bool earlier(const contact *a,const contact *b,double eps) {
+    if(a->t < b->t-eps)return true;
+    if(a->t>b->t+eps)return false;
+    if(a->kind!=b->kind)return a->kind<b->kind;
+    if(a->a!=b->a)return a->a<b->a;
+    return a->b<b->b;
+}
+
+static bool wall_has_mouth(const kb_physics_world *w, uint8_t wall,
+                           const kb_ball *b, double t) {
+    double x=b->position.x+b->linear_velocity.x*t;
+    double y=b->position.y+b->linear_velocity.y*t;
+    double r=w->profile.pocket_radius;
+    if (wall<2) return fabs(fabs(y)-w->profile.table_half_length)<r;
+    return fabs(x)<r || fabs(fabs(x)-w->profile.table_half_width)<r;
+}
+
+static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap) {
+    size_t n=0;double r=2*w->profile.ball_radius,eps=w->profile.toi_epsilon;
+    for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active)
+      for(uint8_t j=(uint8_t)(i+1);j<KB_MAX_BALLS;++j)if(w->balls[j].active){double t;
+        if(ball_toi(&w->balls[i],&w->balls[j],r,max,eps,&t)&&n<cap)cs[n++]=(contact){CONTACT_BALL,i,j,t,{0,0,0}};}
+    double xl=w->profile.table_half_width-w->profile.ball_radius;
+    double yl=w->profile.table_half_length-w->profile.ball_radius;
+    for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active){kb_ball*b=&w->balls[i];double t;
+#define WALL(COND,DIST,VEL,ID,NX,NY) do{if((COND)){t=(DIST)/(VEL);if(t>=-eps&&t<=max+eps&&!wall_has_mouth(w,ID,b,t)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,ID,t<0?0:t,{NX,NY,0}};}}while(0)
+      WALL(b->linear_velocity.x<0,-xl-b->position.x,b->linear_velocity.x,0,1,0);
+      WALL(b->linear_velocity.x>0, xl-b->position.x,b->linear_velocity.x,1,-1,0);
+      WALL(b->linear_velocity.y<0,-yl-b->position.y,b->linear_velocity.y,2,0,1);
+      WALL(b->linear_velocity.y>0, yl-b->position.y,b->linear_velocity.y,3,0,-1);
+#undef WALL
+      const double x=w->profile.table_half_width,y=w->profile.table_half_length;
+      const kb_vec3 pockets[6]={{-x,-y,0},{0,-y,0},{x,-y,0},{-x,y,0},{0,y,0},{x,y,0}};
+      for(uint8_t p=0;p<6;++p)if(point_toi(b,pockets[p],w->profile.pocket_radius,max,eps,&t)&&n<cap)
+        cs[n++]=(contact){CONTACT_POCKET,i,p,t,{0,0,0}};
+    }
+    for(size_t i=1;i<n;++i){contact q=cs[i];size_t j=i;while(j&&earlier(&q,&cs[j-1],w->profile.simultaneous_epsilon)){cs[j]=cs[j-1];--j;}cs[j]=q;}
+    return n;
+}
+
+static double resolve_ball(kb_physics_world*w,uint8_t ia,uint8_t ib) {
+    kb_ball*a=&w->balls[ia],*b=&w->balls[ib];kb_vec3 n=unit(sub(b->position,a->position));n.z=0;
+    kb_vec3 rv=sub(b->linear_velocity,a->linear_velocity);double vn=dot(rv,n);if(vn>=0)return 0;
+    double inv=1/w->profile.ball_mass,j=-(1+w->profile.ball_restitution)*vn/(2*inv);
+    kb_vec3 imp=mul(n,j);a->linear_velocity=sub(a->linear_velocity,mul(imp,inv));b->linear_velocity=add(b->linear_velocity,mul(imp,inv));
+    kb_vec3 tangent=sub(rv,mul(n,vn));double tl=len(tangent);
+    if(tl>1e-12){kb_vec3 ti=mul(tangent,-fmin(w->profile.contact_friction*j,w->profile.ball_mass*tl*.5)/tl);
+      a->linear_velocity=sub(a->linear_velocity,mul(ti,inv));b->linear_velocity=add(b->linear_velocity,mul(ti,inv));
+      double inertia=.4*w->profile.ball_mass*w->profile.ball_radius*w->profile.ball_radius;
+      a->angular_velocity=add(a->angular_velocity,mul(cross((kb_vec3){0,0,-w->profile.ball_radius},mul(ti,-1)),1/inertia));
+      b->angular_velocity=add(b->angular_velocity,mul(cross((kb_vec3){0,0,-w->profile.ball_radius},ti),1/inertia));}
+    a->sleep_ticks=b->sleep_ticks=0;return j;
+}
+
+static double resolve_wall(kb_physics_world*w,contact*c){kb_ball*b=&w->balls[c->a];double vn=dot(b->linear_velocity,c->n);if(vn>=0)return 0;
+    double j=-(1+w->profile.cushion_restitution)*vn*w->profile.ball_mass;b->linear_velocity=add(b->linear_velocity,mul(c->n,j/w->profile.ball_mass));b->sleep_ticks=0;return j;}
+
+static void cloth(kb_physics_world*w,double dt) {
+    const kb_physics_profile*p=&w->profile;
+    for(unsigned i=0;i<KB_MAX_BALLS;++i){kb_ball*b=&w->balls[i];if(!b->active)continue;
+      kb_vec3 r={0,0,-p->ball_radius};kb_vec3 slip=add(b->linear_velocity,cross(b->angular_velocity,r));slip.z=0;double s=len(slip);
+      if(s>p->slide_speed){double dv=fmin(s,p->sliding_friction*p->gravity*dt);kb_vec3 d=mul(slip,-dv/s);b->linear_velocity=add(b->linear_velocity,d);
+        double inertia=.4*p->ball_mass*p->ball_radius*p->ball_radius;
+        b->angular_velocity=add(b->angular_velocity,mul(cross(r,mul(d,p->ball_mass)),1/inertia));}
+      else {double v=hypot(b->linear_velocity.x,b->linear_velocity.y),dv=p->rolling_friction*p->gravity*dt;
+        if(v<=dv)b->linear_velocity.x=b->linear_velocity.y=0;else{double q=(v-dv)/v;b->linear_velocity.x*=q;b->linear_velocity.y*=q;}
+        b->angular_velocity.x=-b->linear_velocity.y/p->ball_radius;b->angular_velocity.y=b->linear_velocity.x/p->ball_radius;}
+      double wz=fabs(b->angular_velocity.z),dw=p->spinning_friction*p->gravity*dt/p->ball_radius;
+      b->angular_velocity.z=copysign(fmax(0,wz-dw),b->angular_velocity.z);
+      double om=len(b->angular_velocity),half=.5*dt;if(om>0){kb_quat q=b->orientation;
+        kb_quat d={half*(b->angular_velocity.x*q.w+b->angular_velocity.y*q.z-b->angular_velocity.z*q.y),half*(-b->angular_velocity.x*q.z+b->angular_velocity.y*q.w+b->angular_velocity.z*q.x),half*(b->angular_velocity.x*q.y-b->angular_velocity.y*q.x+b->angular_velocity.z*q.w),half*(-b->angular_velocity.x*q.x-b->angular_velocity.y*q.y-b->angular_velocity.z*q.z)};
+        q.x+=d.x;q.y+=d.y;q.z+=d.z;q.w+=d.w;double ql=sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);if(ql>0)b->orientation=(kb_quat){q.x/ql,q.y/ql,q.z/ql,q.w/ql};}
+      if(hypot(b->linear_velocity.x,b->linear_velocity.y)<p->sleep_linear_speed&&len(b->angular_velocity)<p->sleep_angular_speed){if(b->sleep_ticks<UINT16_MAX)++b->sleep_ticks;if(b->sleep_ticks>=p->sleep_ticks){b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};}}
+      else b->sleep_ticks=0;
+    }
+}
+
+bool kb_physics_step(kb_physics_world*w){if(!w||!kb_physics_world_valid(w))return false;w->event_count=0;w->exhausted=false;double rem=KB_PHYSICS_DT,elapsed=0;
+    for(unsigned it=0;rem>w->profile.toi_epsilon&&it<KB_EVENT_LIMIT;++it){contact cs[256];size_t n=candidates(w,rem,cs,256);if(!n){advance(w,rem);elapsed+=rem;rem=0;break;}
+      double t=cs[0].t;advance(w,t);elapsed+=t;rem-=t;size_t simultaneous=0;while(simultaneous<n&&cs[simultaneous].t<=t+w->profile.simultaneous_epsilon)++simultaneous;
+      for(unsigned pass=0;pass<KB_SOLVER_PASSES;++pass)for(size_t k=0;k<simultaneous;++k){contact*c=&cs[k];double j=0;
+        if(c->kind==CONTACT_POCKET){if(pass==0&&w->balls[c->a].active){kb_ball*b=&w->balls[c->a];b->active=false;b->pocketed=true;b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};emit(w,KB_EVENT_POCKET,c->a,c->b,elapsed,0);}continue;}
+        if(!w->balls[c->a].active||(c->kind==CONTACT_BALL&&!w->balls[c->b].active))continue;
+        j=c->kind==CONTACT_BALL?resolve_ball(w,c->a,c->b):resolve_wall(w,c);if(pass==0&&j>0)emit(w,c->kind==CONTACT_BALL?KB_EVENT_BALL_BALL:KB_EVENT_CUSHION,c->a,c->b,elapsed,j);}
+      double progress=fmin(rem,w->profile.toi_epsilon*4);if(t<=w->profile.toi_epsilon&&progress>0){advance(w,progress);rem-=progress;elapsed+=progress;}
+      for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active){uint8_t p;if(in_pocket(w,&w->balls[i],&p)){w->balls[i].active=false;w->balls[i].pocketed=true;w->balls[i].linear_velocity=(kb_vec3){0};w->balls[i].angular_velocity=(kb_vec3){0};emit(w,KB_EVENT_POCKET,i,p,elapsed,0);}}
+    }
+    if(rem>w->profile.toi_epsilon){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,elapsed,0);advance(w,rem);elapsed+=rem;}
+    for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active){uint8_t p;if(in_pocket(w,&w->balls[i],&p)){w->balls[i].active=false;w->balls[i].pocketed=true;w->balls[i].linear_velocity=(kb_vec3){0};w->balls[i].angular_velocity=(kb_vec3){0};emit(w,KB_EVENT_POCKET,i,p,elapsed,0);}}
+    cloth(w,KB_PHYSICS_DT);++w->tick;return kb_physics_world_valid(w)&&!w->exhausted;
+}
+
+bool kb_physics_world_valid(const kb_physics_world*w){if(!w||!kb_physics_profile_valid(&w->profile)||w->event_count>KB_MAX_EVENTS)return false;
+ for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];if(b->id!=i||!finite3(b->position)||!finite3(b->linear_velocity)||!finite3(b->angular_velocity)||!isfinite(b->orientation.x)||!isfinite(b->orientation.y)||!isfinite(b->orientation.z)||!isfinite(b->orientation.w)||b->position.z<0)return false;if(b->active&&b->pocketed)return false;}return true;}
+bool kb_physics_all_sleeping(const kb_physics_world*w){if(!w)return true;for(unsigned i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active&&(dot(w->balls[i].linear_velocity,w->balls[i].linear_velocity)>0||dot(w->balls[i].angular_velocity,w->balls[i].angular_velocity)>0))return false;return true;}
+double kb_physics_kinetic_energy(const kb_physics_world*w){if(!w)return 0;double e=0,m=w->profile.ball_mass,I=.4*m*w->profile.ball_radius*w->profile.ball_radius;for(unsigned i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active)e+=.5*m*dot(w->balls[i].linear_velocity,w->balls[i].linear_velocity)+.5*I*dot(w->balls[i].angular_velocity,w->balls[i].angular_velocity);return e;}
+
+static void hash_byte(uint64_t*h,uint8_t v){*h^=v;*h*=UINT64_C(1099511628211);}
+static void hash_u64(uint64_t*h,uint64_t v){for(unsigned i=0;i<8;++i)hash_byte(h,(uint8_t)(v>>(8*i)));}
+static void hash_double(uint64_t*h,double d){uint64_t u;if(d==0)d=0;memcpy(&u,&d,8);hash_u64(h,u);}
+uint64_t kb_physics_hash(const kb_physics_world*w){if(!kb_physics_world_valid(w))return 0;uint64_t h=UINT64_C(1469598103934665603);hash_u64(&h,w->tick);
+ for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];hash_byte(&h,b->id);hash_byte(&h,b->kind);hash_byte(&h,(uint8_t)b->active);hash_byte(&h,(uint8_t)b->pocketed);
+   hash_double(&h,b->position.x);hash_double(&h,b->position.y);hash_double(&h,b->position.z);
+   hash_double(&h,b->linear_velocity.x);hash_double(&h,b->linear_velocity.y);hash_double(&h,b->linear_velocity.z);
+   hash_double(&h,b->angular_velocity.x);hash_double(&h,b->angular_velocity.y);hash_double(&h,b->angular_velocity.z);
+   hash_double(&h,b->orientation.x);hash_double(&h,b->orientation.y);hash_double(&h,b->orientation.z);hash_double(&h,b->orientation.w);
+   hash_u64(&h,b->sleep_ticks);}return h;}
