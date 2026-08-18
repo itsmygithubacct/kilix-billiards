@@ -24,6 +24,7 @@ typedef struct kb_options {
     uint64_t seed;
     uint32_t shots;
     const char *output_path;
+    const char *scene_id;
     const char *input_path;
     const char *command_text;
     bool practice;

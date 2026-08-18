@@ -61,7 +61,7 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_audio test_camera test_cli test_controller test_game \
+TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules
@@ -316,6 +316,7 @@ release-check-gpu:
 
 release-check: release-check-portable release-check-gpu
 	$(MAKE) check-audio
+	$(MAKE) test-assets
 	$(MAKE) test-uninstall-safety
 	$(MAKE) test-clang
 

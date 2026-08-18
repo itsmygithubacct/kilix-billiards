@@ -232,7 +232,7 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
   const char*g1=u->group[1]==KB_GROUP_SOLIDS?"SOLIDS":u->group[1]==KB_GROUP_STRIPES?"STRIPES":"OPEN";
   snprintf(b,sizeof(b),"P1 %s %s  P2 %s %s",g0,u->group[0]!=KB_GROUP_OPEN&&u->remaining[0]==0?"ON THE 8":"",
     g1,u->group[1]!=KB_GROUP_OPEN&&u->remaining[1]==0?"ON THE 8":"");label(p,w,h,10,37,b,rgba(190,225,207),1);
-  if(u->group[0]!=KB_GROUP_OPEN){snprintf(b,sizeof(b),"REMAINING %u %u",u->remaining[0],u->remaining[1]);label(p,w,h,10,53,b,rgba(190,225,207),1);}}
+  if(u->group[0]!=KB_GROUP_OPEN){snprintf(b,sizeof(b),"P1 LEFT %u  P2 LEFT %u  CALLED POCKET %u",u->remaining[0],u->remaining[1],u->called_pocket+1u);label(p,w,h,10,53,b,rgba(190,225,207),1);}}
  if(m&&m->last_resolution.foul){snprintf(b,sizeof(b),"FOUL %s  BALL IN HAND P%u",foul_text(m->last_resolution.foul),m->current_player+1u);
  rect(p,w,h,(int)w/2-118,33,236,18,rgba(105,22,27));label(p,w,h,(int)w/2-108,39,b,rgba(255,235,220),1);}
  if(u&&u->game_over){snprintf(b,sizeof(b),"PLAYER %u WINS",u->winner+1u);
@@ -250,9 +250,9 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
   "G  AIM GUIDE  X  REDUCED MOTION","Z  SETTINGS","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
   rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));
   rect(p,w,h,34,31,(int)w-68,3,rgba(240,196,50));rect(p,w,h,34,(int)h-34,(int)w-68,3,rgba(240,196,50));
-  label(p,w,h,62,48,"KILIX BILLIARDS HELP",rgba(255,222,82),3);
-  label(p,w,h,62,70,"GAMEPLAY IS PAUSED",rgba(120,215,174),2);
-  for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)label(p,w,h,62,98+(int)i*20,lines[i],rgba(238,240,230),2);}
+  label(p,w,h,62,45,"KILIX BILLIARDS HELP",rgba(255,222,82),2);
+  label(p,w,h,62,65,"GAMEPLAY IS PAUSED",rgba(120,215,174),1);
+  for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)label(p,w,h,62,86+(int)i*16,lines[i],rgba(238,240,230),1);}
  if(s&&s->settings_open&&s->settings){char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;
   rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));label(p,w,h,62,50,"KILIX BILLIARDS SETTINGS",rgba(255,222,82),2);
   for(i=0;i<5;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");label(p,w,h,70,92+(int)i*30,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),2);}
@@ -394,8 +394,9 @@ bool kb_render_table_state_rgba(const kb_physics_world *world,const kb_render_st
 bool kb_render_table_rgba(const kb_physics_world *world,uint32_t *color,float *depth,unsigned width,unsigned height){
  return kb_render_table_state_rgba(world,NULL,color,depth,width,height);}
 
-bool kb_render_table_ppm(const kb_physics_world *world, const char *path,
-                         unsigned width, unsigned height) {
+bool kb_render_table_state_ppm(const kb_physics_world *world,
+                               const kb_render_state *state,const char *path,
+                               unsigned width,unsigned height) {
     size_t count;
     uint32_t *color;
     float *depth;
@@ -406,7 +407,12 @@ bool kb_render_table_ppm(const kb_physics_world *world, const char *path,
     if(count>SIZE_MAX/sizeof(*color)||count>SIZE_MAX/sizeof(*depth)) return false;
     color=malloc(count*sizeof(*color)); depth=malloc(count*sizeof(*depth));
     if(color==NULL||depth==NULL){free(color);free(depth);return false;}
-    ok=kb_render_table_rgba(world,color,depth,width,height)&&
+    ok=kb_render_table_state_rgba(world,state,color,depth,width,height)&&
        write_ppm(path,color,width,height);
     free(depth); free(color); return ok;
+}
+
+bool kb_render_table_ppm(const kb_physics_world *world,const char *path,
+                         unsigned width,unsigned height) {
+    return kb_render_table_state_ppm(world,NULL,path,width,height);
 }

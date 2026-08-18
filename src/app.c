@@ -1,6 +1,7 @@
 #include "kb_app.h"
 
 #include "kb_game.h"
+#include "kb_audio_runtime.h"
 #include "kb_match.h"
 #include "kb_physics.h"
 #include "kb_render.h"
@@ -13,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #define KB_PI 3.14159265358979323846
 
@@ -134,22 +136,57 @@ static int run_selftest(uint64_t seed,uint32_t shots) {
     return 0;
 }
 
-static int render_test(const char *path) {
-    kb_physics_world world; kb_match match;
-    if(!kb_game_begin(&world,&match,UINT64_C(1337)) ||
-       !kb_render_table_ppm(&world,path,640,400)) return 1;
-    printf("wrote %s hash=%016" PRIx64 "\n",path,kb_physics_hash(&world));
+static bool render_scene(const char *id,kb_match *match,kb_render_state *state,
+                         kb_ui_hud_model *hud) {
+    bool ball_in_hand=false,paused=false;
+    if(strcmp(id,"aim")==0) {}
+    else if(strcmp(id,"overhead")==0) state->camera=KB_RENDER_CAMERA_OVERHEAD;
+    else if(strcmp(id,"ball-in-hand")==0) {
+        match->phase=KB_PHASE_BALL_IN_HAND;ball_in_hand=true;state->placing_cue=true;
+    } else if(strcmp(id,"foul")==0) {
+        match->last_resolution.foul=KB_FOUL_SCRATCH;ball_in_hand=true;
+    } else if(strcmp(id,"pause")==0) {
+        match->phase=KB_PHASE_PAUSED;paused=true;state->paused=true;
+    } else if(strcmp(id,"game-over")==0) {
+        match->phase=KB_PHASE_GAME_OVER;match->last_resolution.winner=0;
+    } else if(strcmp(id,"help")==0) state->help=true;
+    else return false;
+    if(!kb_ui_hud_from_match(hud,match,false,state->power,state->spin_x,
+                             state->spin_y,state->elevation,state->called_pocket,
+                             ball_in_hand,paused)) return false;
+    state->hud=hud;return true;
+}
+
+static int render_test(const char *directory,const char *scene_id) {
+    kb_physics_world world;kb_match match;kb_render_state state={0};
+    kb_ui_hud_model hud;struct stat info;char path[4096];int length;
+    if(!directory||!scene_id||stat(directory,&info)!=0||!S_ISDIR(info.st_mode)) {
+        fputs("render-test: OUTPUT_DIR must be an existing directory\n",stderr);return 2;
+    }
+    length=snprintf(path,sizeof path,"%s/%s.ppm",directory,scene_id);
+    state.power=.55;state.spin_x=.2;state.spin_y=-.1;state.elevation=.15;
+    state.called_pocket=5;state.show_aim_guide=true;state.camera=KB_RENDER_CAMERA_AIM;
+    state.match=&match;
+    if(length<0||(size_t)length>=sizeof path||strchr(scene_id,'/')||strchr(scene_id,'\\')||
+       !kb_game_begin(&world,&match,UINT64_C(1337))||
+       !render_scene(scene_id,&match,&state,&hud)||
+       !kb_render_table_state_ppm(&world,&state,path,640,400)) {
+        fputs("render-test: invalid scene or output path\n",stderr);return 2;
+    }
+    printf("wrote %s scene=%s hash=%016" PRIx64 "\n",path,scene_id,kb_physics_hash(&world));
     return 0;
 }
 
 static int profile_check(const char*path){kb_physics_profile p;char error[128];if(!kb_physics_profile_load(path,&p,error,sizeof error)){fprintf(stderr,"physics profile: %s\n",error);return 1;}printf("physics-profile version=%u units=SI hash=%016" PRIx64 "\n",KB_PHYSICS_PROFILE_VERSION,kb_physics_profile_hash(&p));return 0;}
 static bool parse_command(const char*s,kb_shot_command_v1*c){unsigned a,p,e;int x,y,n=0;if(!s||sscanf(s,"%u,%u,%d,%d,%u%n",&a,&p,&x,&y,&e,&n)!=5||s[n]||a>65535||p==0||p>65535||x<-32767||x>32767||y<-32767||y>32767||e>12000)return false;*c=(kb_shot_command_v1){(uint16_t)a,(uint16_t)p,(int16_t)x,(int16_t)y,(uint16_t)e};return kb_shot_command_valid(c,12000);}
-static int simulate_shot(uint64_t seed,const char*text){kb_physics_world w;kb_match m;kb_shot_command_v1 c;if(!parse_command(text,&c)){fputs("simulate-shot: invalid command\n",stderr);return 2;}if(!kb_game_begin(&w,&m,seed)||!kb_game_apply_shot(&w,&m,&c)||!kb_game_simulate_until_sleep(&w,&m,KB_PHYSICS_HZ*30u)){fputs("simulate-shot: simulation failed\n",stderr);return 1;}printf("simulate-shot seed=%" PRIu64 " ticks=%" PRIu64 " world=%016" PRIx64 " authority=%016" PRIx64 " foul=%u\n",seed,w.tick,kb_physics_hash(&w),kb_game_authority_hash(&w,&m),(unsigned)m.last_resolution.foul);return 0;}
+static bool fixture_seed(const char*fixture,uint64_t*seed){if(!fixture||!seed)return false;if(strcmp(fixture,"break-v1")==0)*seed=7;else if(strcmp(fixture,"rack-1337")==0)*seed=1337;else return false;return true;}
+static int simulate_shot(const char*fixture,const char*text){kb_physics_world w;kb_match m;kb_shot_command_v1 c;uint64_t seed;if(!fixture_seed(fixture,&seed)){fputs("simulate-shot: unknown fixture (use break-v1 or rack-1337)\n",stderr);return 2;}if(!parse_command(text,&c)){fputs("simulate-shot: invalid command\n",stderr);return 2;}if(!kb_game_begin(&w,&m,seed)||!kb_game_apply_shot(&w,&m,&c)||!kb_game_simulate_until_sleep(&w,&m,KB_PHYSICS_HZ*30u)){fputs("simulate-shot: simulation failed\n",stderr);return 1;}printf("simulate-shot fixture=%s seed=%" PRIu64 " ticks=%" PRIu64 " world=%016" PRIx64 " authority=%016" PRIx64 " foul=%u\n",fixture,seed,w.tick,kb_physics_hash(&w),kb_game_authority_hash(&w,&m),(unsigned)m.last_resolution.foul);return 0;}
 static bool read_bounded(const char*path,uint8_t**out,size_t*size){FILE*f;long n;uint8_t*p;if(!path||!*path||(f=fopen(path,"rb"))==NULL)return false;if(fseek(f,0,SEEK_END)||(n=ftell(f))<=0||n>65536||fseek(f,0,SEEK_SET)){fclose(f);return false;}p=malloc((size_t)n);if(!p){fclose(f);return false;}if(fread(p,1,(size_t)n,f)!=(size_t)n||ferror(f)){free(p);fclose(f);return false;}fclose(f);*out=p;*size=(size_t)n;return true;}
-static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!kb_game_replay_verify(&r,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " status=ok\n",r.count);return 0;}
 static bool content_paths(char physics[4096],char rules[4096],char table[4096])
 {return kb_data_path("content/physics-v1.json",physics,4096)&&kb_data_path("content/rules-8ball-v1.json",rules,4096)&&kb_data_path("content/table-standard-v1.json",table,4096);}
-static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/rules-8ball-v1.json","content/table-standard-v1.json","assets/audio/break.wav","assets/audio/ball-contact.wav","assets/audio/cushion.wav","assets/audio/pocket.wav","assets/audio/foul.wav","assets/audio/win.wav"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;for(size_t i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}if(!content_paths(physics,rules,table)||!kb_runtime_content_load(physics,rules,table,&content,error,sizeof error)){fprintf(stderr,"asset-check: content profile %s\n",error);return 1;}printf("asset-check files=%zu compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0],content.compatibility_id);return 0;}
+static bool runtime_content(kb_runtime_content*out);
+static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;kb_runtime_content content;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!runtime_content(&content)){return 1;}if(!kb_game_replay_verify_content(&r,&content,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){if(failed==UINT32_MAX)fputs("verify-replay: runtime content mismatch\n",stderr);else fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " compatibility=%016" PRIx64 " status=ok\n",r.count,content.compatibility_id);return 0;}
+static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/rules-8ball-v1.json","content/table-standard-v1.json"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;size_t i;for(i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}for(i=0;i<kb_audio_runtime_cue_count;++i){FILE*f;const char*asset=kb_audio_runtime_cues[i].relative_path;if(!asset||!kb_data_path(asset,path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",asset?asset:"audio cue");return 1;}fclose(f);}if(!content_paths(physics,rules,table)||!kb_runtime_content_load(physics,rules,table,&content,error,sizeof error)){fprintf(stderr,"asset-check: content profile %s\n",error);return 1;}printf("asset-check files=%zu compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0]+kb_audio_runtime_cue_count,content.compatibility_id);return 0;}
 
 static bool runtime_content(kb_runtime_content*out)
 {char physics[4096],rules[4096],table[4096],error[128]={0};if(content_paths(physics,rules,table)&&kb_runtime_content_load(physics,rules,table,out,error,sizeof error))return true;fprintf(stderr,"startup: invalid runtime content: %s\n",error);return false;}
@@ -158,10 +195,10 @@ int kb_app_run(const kb_options *options) {
     if(options==NULL) return 2;
     switch(options->mode) {
     case KB_RUN_SELFTEST: return run_selftest(options->seed,options->shots);
-    case KB_RUN_RENDER_TEST: return render_test(options->output_path);
+    case KB_RUN_RENDER_TEST:return render_test(options->output_path,options->scene_id);
     case KB_RUN_RULES_TEST: return run_selftest(UINT64_C(8),8);
     case KB_RUN_PROFILE_CHECK:return profile_check(options->input_path);
-    case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->seed,options->command_text);
+    case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);
     case KB_RUN_ASSET_CHECK:return asset_check();
     case KB_RUN_INTERACTIVE:{kb_runtime_content content;if(!runtime_content(&content))return 1;

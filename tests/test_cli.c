@@ -15,11 +15,16 @@ int main(void) {
     char *practice[] = {(char *)"kilix-billiards", (char *)"--practice"};
     char *gpu[] = {(char *)"kilix-billiards", (char *)"--match",
                    (char *)"--backend", (char *)"gl"};
+    char *renderer[]={(char*)"kilix-billiards",(char*)"--renderer=headless"};
     char *bad_backend[] = {(char *)"kilix-billiards", (char *)"--backend",
                            (char *)"magic"};
     char *profile[]={(char*)"kilix-billiards",(char*)"--physics-profile",(char*)"content/physics-v1.json"};
-    char *simulate[]={(char*)"kilix-billiards",(char*)"--simulate-shot",(char*)"7",(char*)"0,32000,0,0,0"};
+    char *simulate[]={(char*)"kilix-billiards",(char*)"--simulate-shot",(char*)"break-v1",(char*)"0,32000,0,0,0"};
     char *assets[]={(char*)"kilix-billiards",(char*)"--asset-check"};
+    char *render[]={(char*)"kilix-billiards",(char*)"--render-test",
+                    (char*)"/tmp",(char*)"aim",(char*)"--renderer=scalar"};
+    char *render_bad[]={(char*)"kilix-billiards",(char*)"--render-test",
+                        (char*)"/tmp",(char*)"aim",(char*)"--renderer=gl"};
     assert(kb_parse_options(1, plain, &o));
     assert(o.mode == KB_RUN_INTERACTIVE);
     assert(kb_parse_options(4, self, &o));
@@ -30,8 +35,12 @@ int main(void) {
     assert(kb_parse_options(4, gpu, &o) && !o.practice &&
            o.backend == KB_BACKEND_OPENGL);
     assert(!kb_parse_options(3, bad_backend, &o));
+    assert(kb_parse_options(2,renderer,&o)&&o.backend==KB_BACKEND_SCALAR);
     assert(kb_parse_options(3,profile,&o)&&o.mode==KB_RUN_PROFILE_CHECK);
-    assert(kb_parse_options(4,simulate,&o)&&o.mode==KB_RUN_SIMULATE_SHOT&&o.seed==7);
+    assert(kb_parse_options(4,simulate,&o)&&o.mode==KB_RUN_SIMULATE_SHOT&&o.input_path==simulate[2]);
     assert(kb_parse_options(2,assets,&o)&&o.mode==KB_RUN_ASSET_CHECK);
+    assert(kb_parse_options(5,render,&o)&&o.mode==KB_RUN_RENDER_TEST&&
+           o.backend==KB_BACKEND_SCALAR&&o.scene_id==render[3]);
+    assert(!kb_parse_options(5,render_bad,&o));
     return 0;
 }

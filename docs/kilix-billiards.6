@@ -4,13 +4,13 @@ kilix-billiards \- terminal-native 3D eight-ball
 .SH SYNOPSIS
 .B kilix-billiards
 .RB [ --practice | --match ]
-.RB [ --backend " auto|gl|scalar" ]
+.RB [ --renderer=auto|gl|scalar|headless ]
 .br
 .B kilix-billiards --selftest
 .I seed shots
 .br
 .B kilix-billiards --render-test
-.I output.ppm
+.I output_dir scene_id --renderer=scalar
 .br
 .B kilix-billiards --rules-test
 .SH DESCRIPTION
@@ -25,15 +25,17 @@ Start a practice table.
 .B --match
 Start a two-player local hot-seat match.
 .TP
-.BI --backend " auto|gl|scalar"
+.BI --renderer= "auto|gl|scalar|headless"
 Select presentation. Auto prefers native Wayland/EGL when available and falls
-back to the scalar Kitty path. GL requires the native backend.
+back to the scalar Kitty path. GL requires the native backend. Headless selects
+the scalar backend for verification.
 .TP
 .BI --selftest " seed shots"
 Run a deterministic simulation check. This is intended for diagnostics.
 .TP
-.BI --render-test " output.ppm"
-Render the reference table to a PPM image and exit.
+.BI --render-test " output_dir scene_id --renderer=scalar"
+Render a named deterministic scene (aim, overhead, ball-in-hand, foul, pause,
+game-over, or help) to a PPM image in an existing directory and exit.
 .TP
 .B --rules-test
 Run the deterministic rules scenario and exit. A nonzero status reports that

@@ -133,6 +133,8 @@ bool kb_shot_from_ui(double aim_turns, double power, double tip_x, double tip_y,
 
 uint64_t kb_match_hash(const kb_match *match);
 bool kb_replay_append(kb_replay *replay, const kb_replay_record *record);
+bool kb_replay_header_valid(const kb_replay_header *header);
+bool kb_replay_record_valid(const kb_replay_record *record);
 size_t kb_replay_encoded_size(const kb_replay *replay);
 bool kb_replay_encode(const kb_replay *replay, uint8_t *dst, size_t capacity, size_t *written);
 bool kb_replay_decode(const uint8_t *src, size_t size, kb_replay *out);

@@ -17,8 +17,9 @@ make
 make test
 make ENABLE_GPU=0       # optional scalar-only build
 ./bin/kilix-billiards --selftest 1337 100
-./bin/kilix-billiards --render-test render.ppm
-./bin/kilix-billiards --practice --backend auto
+mkdir -p build/render-evidence
+./bin/kilix-billiards --render-test build/render-evidence aim --renderer=scalar
+./bin/kilix-billiards --practice --renderer=auto
 ```
 
 Set `KILIX_GAME_SDK_DIR` to test another recursively initialized SDK checkout.
@@ -29,8 +30,9 @@ provider integration tests.
 When Wayland, EGL, OpenGL, xkbcommon, wayland-protocols, and wayland-scanner are
 available, the default build includes the native GPU backend. `ENABLE_GPU=0`
 forces a portable scalar-only build; `ENABLE_GPU=1` fails early if its build
-dependencies are missing. Runtime `--backend auto` prefers native GPU output,
-while `--backend scalar` always uses Kitty graphics.
+dependencies are missing. Runtime `--renderer=auto` prefers native GPU output,
+while `--renderer=scalar` always uses Kitty graphics. The older `--backend`
+spelling remains available for Kilix 0.2 host integration.
 
 ## Install and package
 

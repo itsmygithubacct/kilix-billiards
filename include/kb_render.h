@@ -49,5 +49,8 @@ bool kb_render_table_rgba(const kb_physics_world *world, uint32_t *color,
 
 bool kb_render_table_ppm(const kb_physics_world *world, const char *path,
                          unsigned width, unsigned height);
+bool kb_render_table_state_ppm(const kb_physics_world *world,
+                               const kb_render_state *state,const char *path,
+                               unsigned width,unsigned height);
 
 #endif

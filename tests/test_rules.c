@@ -1,4 +1,4 @@
-#include "kb_match.h"
+#include "kb_game.h"
 #include "kb_table.h"
 
 #include <assert.h>
@@ -148,12 +148,20 @@ static void test_ball_in_hand(void) {
 
 static void test_replay(void) {
     kb_match m; kb_match_init(&m,42); uint64_t h=kb_match_hash(&m); assert(h && h==kb_match_hash(&m));
-    kb_replay r={0}, decoded; r.header.compatibility_id=1;r.header.physics_hash=2;r.header.rules_hash=3;r.header.table_hash=4;r.header.rack_seed=42;
-    kb_replay_record rec={0};rec.command.power=1;rec.pre_hash=h;rec.post_hash=h+1;rec.resolution.winner=UINT8_MAX;
+    kb_replay r={0}, decoded;kb_game_replay_init(&r,42);
+    kb_replay_record rec={0};rec.command.power=1;rec.pre_hash=h;rec.post_hash=h+1;rec.resolution.foul=KB_FOUL_NO_CONTACT;rec.resolution.ball_in_hand=true;rec.resolution.winner=UINT8_MAX;
     assert(kb_replay_append(&r,&rec)); uint8_t bytes[256];size_t n=0;
     assert(kb_replay_encode(&r,bytes,sizeof(bytes),&n));assert(n==KB_REPLAY_HEADER_SIZE+KB_REPLAY_RECORD_SIZE);
     assert(kb_replay_decode(bytes,n,&decoded));assert(decoded.count==1);assert(decoded.header.rack_seed==42);assert(decoded.records[0].pre_hash==h);
     assert(!kb_replay_decode(bytes,n-1,&decoded));bytes[n-1]=1;assert(!kb_replay_decode(bytes,n,&decoded));
+    rec.command.elevation=12001;assert(!kb_replay_record_valid(&rec)&&!kb_replay_append(&r,&rec));
+    rec.command.elevation=0;rec.has_cue_placement=false;rec.cue_x=.1;assert(!kb_replay_record_valid(&rec));
+    rec.cue_x=0;rec.resolution.legal=true;assert(!kb_replay_record_valid(&rec));
+    rec.resolution.foul=KB_FOUL_NONE;rec.resolution.ball_in_hand=true;assert(!kb_replay_record_valid(&rec));
+    rec.resolution.foul=KB_FOUL_WRONG_FIRST_BALL;rec.resolution.legal=false;rec.resolution.ball_in_hand=false;
+    rec.resolution.game_over=true;rec.resolution.winner=1;assert(kb_replay_record_valid(&rec));
+    rec.resolution.legal=false;r.records[0]=rec;r.header.physics_hash^=1;assert(!kb_replay_header_valid(&r.header));
+    assert(kb_replay_encoded_size(&r)==0&&!kb_replay_encode(&r,bytes,sizeof bytes,&n));
 }
 
 int main(void) {

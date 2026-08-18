@@ -139,6 +139,14 @@ int main(void) {
 
     assert(kb_physics_hash(&world)==world_authority&&kb_match_hash(&match)==match_authority);
 
+    /* Intentional visual changes update these reviewed scalar goldens together. */
+    assert(normal_hash==UINT64_C(0x245c55c745c94c83));
+    assert(called_hash==UINT64_C(0xeb7f6f23a6ca3e0b));
+    assert(placing_hash==UINT64_C(0x52f1bee2f4429df5));
+    assert(paused_hash==UINT64_C(0x17294ffcd3e502bb));
+    assert(overhead_hash==UINT64_C(0x42dba0d063a4f26d));
+    assert(help_hash==UINT64_C(0x3a40ff9e1fa2a07c));
+
     kb_renderer_destroy(renderer);free(depth_storage);free(storage);
     return 0;
 }

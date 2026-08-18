@@ -1,6 +1,7 @@
 #include "kb_game.h"
 
 #include "kb_audio.h"
+#include "kb_audio_runtime.h"
 #include "kb_camera.h"
 #include "kb_controller.h"
 #include "kb_persist.h"
@@ -16,15 +17,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-
-static const kilix_game_audio_cue_spec audio_cues[] = {
-    {KB_AUDIO_CUE_BREAK,0u,"assets/audio/break.wav",0.85f,1.0f,false},
-    {KB_AUDIO_CUE_BALL_CONTACT,0u,"assets/audio/ball-contact.wav",0.55f,1.0f,false},
-    {KB_AUDIO_CUE_CUSHION,0u,"assets/audio/cushion.wav",0.48f,1.0f,false},
-    {KB_AUDIO_CUE_POCKET,0u,"assets/audio/pocket.wav",0.72f,1.0f,false},
-    {KB_AUDIO_CUE_FOUL,0u,"assets/audio/foul.wav",0.70f,1.0f,false},
-    {KB_AUDIO_CUE_WIN,0u,"assets/audio/win.wav",0.78f,1.0f,false}
-};
 
 typedef struct kb_live_game {
     kb_physics_world world;
@@ -51,22 +43,22 @@ typedef struct kb_live_game {
     kilixstate_store settings_store,match_store;
     bool settings_store_ready,match_store_ready,save_blocked;
     kilix_game_audio audio;
+    kb_audio_frame audio_frame;
     bool audio_ready;
     char status[96];
 } kb_live_game;
 
-static void play_cue(kb_live_game *game,kb_audio_cue cue,float gain) {
-    if(game->audio_ready&&!game->settings.muted)
-        (void)kilix_game_audio_play(&game->audio,(uint32_t)cue,
-                                   KILIX_GAME_AUDIO_BUS_SFX,gain,1.0f);
-}
+static void queue_cue(kb_live_game *game,kb_audio_cue cue,uint16_t gain)
+{(void)kb_audio_frame_add_cue(&game->audio_frame,cue,gain,0);}
+static void flush_audio(kb_live_game *game)
+{kb_audio_runtime_flush(&game->audio,game->audio_ready,&game->audio_frame);}
 
 static bool save_settings(kb_live_game *game) {
     uint8_t bytes[KB_SETTINGS_ENCODED_SIZE]; size_t size=0;
     return game->settings_store_ready&&kb_settings_encode(&game->settings,bytes,sizeof(bytes),&size)&&
            kilixstate_save(&game->settings_store,bytes,size)==KILIXSTATE_OK;
 }
-static void apply_settings(kb_live_game*game){kb_camera_set_reduced_motion(&game->camera,game->settings.reduced_motion);if(game->audio_ready){kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,game->settings.muted?0.0f:(float)game->settings.master_volume/100.0f);kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_SFX,(float)game->settings.effects_volume/100.0f);}}
+static void apply_settings(kb_live_game*game){kb_camera_set_reduced_motion(&game->camera,game->settings.reduced_motion);if(game->audio_ready){float effects=(float)game->settings.effects_volume/100.0f;kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,game->settings.muted?0.0f:(float)game->settings.master_volume/100.0f);kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_SFX,effects);kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_UI,effects);kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_AMBIENCE,effects*.45f);kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MUSIC,effects*.35f);}}
 
 static bool save_match(kb_live_game *game) {
     uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE]; size_t size=0;
@@ -112,6 +104,8 @@ static bool live_start(kilix_game_host *host,void *user) {
     game->aim=0.25; game->power=0.25;
     kb_controller_init(&game->controller);
     kb_pointer_init(&game->pointer);
+    kb_pointer_set_table_bounds(&game->pointer,game->profile.table_half_width,
+                                game->profile.table_half_length);
     kb_camera_init(&game->camera);
     game->camera.target[0]=0.0;game->camera.target[1]=0.0;game->camera.target[2]=0.0;
     game->camera.distance=3.18;game->camera.yaw=2.225;game->camera.pitch=0.546;
@@ -133,23 +127,22 @@ static bool live_start(kilix_game_host *host,void *user) {
         else if(result!=KILIXSTATE_NOT_FOUND)game->save_blocked=true;}
     kilix_game_audio_options_init(&audio_options);audio_options.cue_count=KB_AUDIO_CUE_COUNT;
     if(kb_data_root(data_root,sizeof(data_root)))audio_options.data.local_root=data_root;
-    audio_options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";audio_options.cues=audio_cues;
-    audio_options.cue_spec_count=sizeof(audio_cues)/sizeof(audio_cues[0]);audio_options.require_mixer=false;
+    audio_options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";audio_options.cues=kb_audio_runtime_cues;
+    audio_options.cue_spec_count=kb_audio_runtime_cue_count;audio_options.require_mixer=false;
     game->audio_ready=kilix_game_audio_init(&game->audio,&audio_options,audio_error,sizeof(audio_error));
-    if(game->audio_ready){float volume=game->settings.muted?0.0f:(float)game->settings.master_volume/100.0f;
-        kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,volume);
-        kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_SFX,(float)game->settings.effects_volume/100.0f);}
+    kb_audio_frame_reset(&game->audio_frame);apply_settings(game);
+    kb_audio_runtime_start_beds(&game->audio,game->audio_ready);
     if(game->match.phase==KB_PHASE_BALL_IN_HAND)begin_ball_in_hand(game);
     return true;
 }
 
 static void fire(kb_live_game *game) {
-    kb_shot_command_v1 command;
+    kb_shot_command_v1 command;bool is_break=game->match.shot_number==0;
     if(game->shot_active||!kb_shot_from_ui(game->aim,game->power,
        game->spin_x,game->spin_y,game->elevation,12000,&command)) return;
     if(kb_game_apply_called_shot(&game->world,&game->match,&command,game->called_pocket)){
         game->shot_active=true;if(!game->overhead)kb_camera_set_mode(&game->camera,KB_CAMERA_MOTION);
-        play_cue(game,game->match.shot_number==0?KB_AUDIO_CUE_BREAK:KB_AUDIO_CUE_BALL_CONTACT,1.0f);}
+        kb_audio_runtime_add_strike(&game->audio_frame,&game->world,is_break);flush_audio(game);}
 }
 
 static void track_motion_camera(kb_live_game *game,double dt) {
@@ -185,12 +178,13 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     if(key->action!=KITTYKB_ACTION_PRESS&&key->action!=KITTYKB_ACTION_REPEAT)return;
     ui_command=kb_ui_command_from_key(key->key);
     if(ui_command==KB_UI_COMMAND_QUIT){kilix_game_host_request_stop(host);return;}
-    if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&game->controller);return;}
-    if(game->controller.settings){bool changed=false;if(key->key==KITTYKB_KEY_UP)changed=kb_controller_settings_input(&game->controller,&game->settings,-1,0,false);else if(key->key==KITTYKB_KEY_DOWN)changed=kb_controller_settings_input(&game->controller,&game->settings,1,0,false);else if(key->key==KITTYKB_KEY_LEFT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,-1,false);else if(key->key==KITTYKB_KEY_RIGHT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,1,false);else if(key->key==KITTYKB_KEY_ENTER)changed=kb_controller_settings_input(&game->controller,&game->settings,0,0,true);if(changed){apply_settings(game);(void)save_settings(game);}return;}
-    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&game->controller);return;}
+    if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&game->controller);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
+    if(game->controller.settings){bool changed=false;if(key->key==KITTYKB_KEY_UP)changed=kb_controller_settings_input(&game->controller,&game->settings,-1,0,false);else if(key->key==KITTYKB_KEY_DOWN)changed=kb_controller_settings_input(&game->controller,&game->settings,1,0,false);else if(key->key==KITTYKB_KEY_LEFT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,-1,false);else if(key->key==KITTYKB_KEY_RIGHT)changed=kb_controller_settings_input(&game->controller,&game->settings,0,1,false);else if(key->key==KITTYKB_KEY_ENTER)changed=kb_controller_settings_input(&game->controller,&game->settings,0,0,true);if(changed){apply_settings(game);(void)save_settings(game);queue_cue(game,key->key==KITTYKB_KEY_ENTER?KB_AUDIO_CUE_UI_CONFIRM:KB_AUDIO_CUE_UI_MOVE,850);flush_audio(game);}return;}
+    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&game->controller);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);return;}
     if(game->controller.help)return;
     if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){
         (void)kb_controller_toggle_pause(&game->controller,&game->match);
+        queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);
         return;
     }
     if(game->match.phase==KB_PHASE_PAUSED)return;
@@ -201,7 +195,7 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
         else if(key->key==KITTYKB_KEY_UP)move_cue(game,0,0.025);
         else if(key->key==KITTYKB_KEY_DOWN)move_cue(game,0,-0.025);
         else if(key->key==KITTYKB_KEY_ENTER&&cue_position_valid(game,game->cue_candidate)){
-            game->placing_cue=false;(void)kb_match_place_cue_ball(&game->match);(void)save_match(game);}
+            game->placing_cue=false;(void)kb_match_place_cue_ball(&game->match);(void)save_match(game);queue_cue(game,KB_AUDIO_CUE_UI_CONFIRM,900);flush_audio(game);}
         return;
     }
     if(key->key=='f'||key->key=='F')kb_controller_set_aim_fine(&game->controller,true);
@@ -244,16 +238,16 @@ static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
     if(!game->shot_active)return true;
     if(!kb_physics_step(&game->world))return false;
     if(!game->overhead)track_motion_camera(game,step_seconds);
-    for(uint32_t i=0;i<game->world.event_count;++i){const kb_physics_event *e=&game->world.events[i];
-        if(e->kind==KB_EVENT_BALL_BALL)play_cue(game,KB_AUDIO_CUE_BALL_CONTACT,0.55f);
-        else if(e->kind==KB_EVENT_CUSHION)play_cue(game,KB_AUDIO_CUE_CUSHION,0.45f);
-        else if(e->kind==KB_EVENT_POCKET)play_cue(game,KB_AUDIO_CUE_POCKET,0.8f);}
+    kb_audio_runtime_add_world_events(&game->audio_frame,&game->world);flush_audio(game);
     if(!kb_game_forward_events(&game->world,&game->match))return false;
     if(kb_physics_all_sleeping(&game->world)){
+        uint8_t previous_player=game->match.current_player;
         if(!kb_match_finish_shot(&game->match))return false;
         game->shot_active=false; game->power=0.25;
-        if(game->match.last_resolution.foul!=KB_FOUL_NONE)play_cue(game,KB_AUDIO_CUE_FOUL,1.0f);
-        if(game->match.phase==KB_PHASE_GAME_OVER)play_cue(game,KB_AUDIO_CUE_WIN,1.0f);
+        if(game->match.last_resolution.foul!=KB_FOUL_NONE)queue_cue(game,game->match.last_resolution.foul==KB_FOUL_SCRATCH?KB_AUDIO_CUE_SCRATCH:KB_AUDIO_CUE_FOUL,1000);
+        if(game->match.phase==KB_PHASE_GAME_OVER)queue_cue(game,game->match.last_resolution.winner==0?KB_AUDIO_CUE_WIN:KB_AUDIO_CUE_LOSS,1000);
+        else if(game->match.current_player!=previous_player)queue_cue(game,KB_AUDIO_CUE_TURN,900);
+        flush_audio(game);
         if(game->practice){game->match.current_player=0;game->match.phase=KB_PHASE_AIM;}
         if(game->match.phase==KB_PHASE_BALL_IN_HAND)begin_ball_in_hand(game);
         else (void)save_match(game);

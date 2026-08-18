@@ -12,7 +12,10 @@ enum { SAMPLE_COUNT=257, FRAME_COUNT=41 };
 static uint64_t ns(void)
 {
     struct timespec value;
-    assert(clock_gettime(CLOCK_MONOTONIC,&value)==0);
+    /* CPU work is the gate; wall time is polluted by unrelated scheduler
+       preemption on shared release builders and is captured separately by
+       hardware frame-pacing qualification. */
+    assert(clock_gettime(CLOCK_THREAD_CPUTIME_ID,&value)==0);
     return (uint64_t)value.tv_sec*UINT64_C(1000000000)+(uint64_t)value.tv_nsec;
 }
 
