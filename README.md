@@ -77,6 +77,7 @@ make analyze          # strict warning-clean rebuild and tests
 make benchmark        # deterministic 100-shot simulation workload
 make test-install     # staged layout, installed execution, and uninstall
 make test-uninstall-safety # prove modified installed files are preserved
+make test-package-lifecycle # isolated update, rollback, and failure qualification
 make package-portable # reproducible scalar artifact; also the `package` default
 make package-gpu      # reproducible native Wayland/EGL/OpenGL artifact
 make package-all      # build both explicitly named 0.2.0 artifacts
@@ -97,6 +98,14 @@ the source worktree, including when build-directory variables are overridden.
 
 The generated archive is written below `build/`; it contains an installed
 filesystem layout, not vendored source or research material.
+
+`make test-package-lifecycle` uses only a fresh `mktemp` root. It installs a
+valid prior candidate, atomically publishes the current portable package,
+executes its installed self-test and asset check, and rolls back to the exact
+prior bytes. It also proves that checksum-tampered and deliberately interrupted
+updates leave the previously published candidate unchanged. Configuration and
+saved-state fixtures live outside the immutable release roots and must retain
+their byte hashes throughout the sequence.
 
 ## License
 

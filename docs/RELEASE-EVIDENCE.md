@@ -73,6 +73,20 @@ transactional CLI parsing. `tests/test_scenarios.c` loads nine versioned,
 human-readable fixtures that pin physics identity, command, journal/resolution
 semantics, qualitative outcomes, and reviewed final authority hashes.
 
+## Isolated package lifecycle
+
+`make test-package-lifecycle` qualifies update and rollback without reading or
+writing a real user installation. The gate creates a fresh `mktemp` root,
+derives a checksummed prior candidate from the generated portable package, and
+publishes candidates through an atomic `current` symlink rename over immutable
+release directories. It verifies the installed self-test and assets, exact-byte
+rollback, and preservation of separate configuration and saved-state fixtures.
+
+The same deterministic run corrupts a packaged executable without updating its
+manifest and injects an interruption after validation but before publication.
+Both operations must fail while the prior `current` target remains unchanged.
+Temporary roots are removed through the repository's guarded cleanup helper.
+
 ## External qualification still required
 
 - Resize, focus, drive pointer/keyboard input, and close the native surface

@@ -261,6 +261,9 @@ test-uninstall-safety: all
 	$(MAKE) DESTDIR="$(INSTALL_STAGE)" uninstall
 	@test ! -e "$(INSTALL_STAGE)$(docdir)/README.md"
 
+test-package-lifecycle: package-portable
+	tools/qualify-package-lifecycle.sh "$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-portable.tar.gz)"
+
 analyze:
 	$(MAKE) BUILD_DIR="$(ANALYZE_BUILD_DIR)" BIN_DIR="$(ANALYZE_BIN_DIR)" clean
 	$(MAKE) BUILD_DIR="$(ANALYZE_BUILD_DIR)" BIN_DIR="$(ANALYZE_BIN_DIR)" \
@@ -362,6 +365,7 @@ release-check: release-check-portable release-check-gpu test-property test-fuzz 
 	$(MAKE) check-audio
 	$(MAKE) test-assets
 	$(MAKE) test-uninstall-safety
+	$(MAKE) test-package-lifecycle
 	$(MAKE) test-clang
 
 clean:
@@ -369,7 +373,7 @@ clean:
 
 .PHONY: all test test-fast test-physics test-rules test-replay test-property test-fuzz test-render test-platform \
 	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
-	test-uninstall-safety test-build-lane-isolation analyze benchmark \
+	test-uninstall-safety test-package-lifecycle test-build-lane-isolation analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \
 	release-check-portable release-check-gpu clean
 -include $(DEP)
