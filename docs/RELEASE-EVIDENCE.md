@@ -241,6 +241,42 @@ Bounded raw evidence is retained under
 `capture-lease-ack.raw.log` `da0b939b5979e1140c66b7192922c5ea0ce20658da4856a2e5f9b46c7c19a55f`,
 and `orientation.png` `6ea439cba977a03135efaccebbfab11ca6c8e19b57e3732f55b0f5387d4246b0`.
 
+## Exact-final hardware requalification blocker
+
+An exact-final rerun on 2026-08-18 used game revision `5b75097`, SDK provider
+`e923833`, host revision `b4c4987`, and nested Kitty revision `5943174`. The
+game was rebuilt at that revision and launched twice through fresh source-Kitty
+processes with matched private outer/child session roots, 1280x720 size, and a
+requested 60 Hz capture rate. The active user session and the earlier retained
+qualification window were not used or stopped.
+
+Both attempts negotiated PipeWire format 8 at 1280x720 and entered streaming,
+but did not produce a visible imported frame. The bounded trace on the second
+attempt recorded three ready events, three leases, zero acknowledgements, and
+three declines. Kitty diagnosed every decline as `stage=egl-context` with code
+`0x3000`: the source X11 Kitty process had no current EGL context at import
+time. Because no import ACK completed, orientation, sustained 60 Hz throughput,
+frame-work p95, and input-to-visible ACK latency cannot truthfully be reported
+for this exact revision set. The successful measurements in the preceding
+section remain evidence for their stated older game/SDK revisions only.
+
+Closing the source Kitty window did not unwind the detached PTY broker and its
+application/capture tree within the nine-second audit. The exact qualification
+tree was then terminated by its isolated process groups; the user session and
+the retained earlier qualification process remained alive. Thus the exact-final
+rerun also fails the exercised close/no-orphan requirement.
+
+Raw evidence is retained under
+`~/.local/gpu_terminal/kilix/state/gate-f-20260818-game5b75097/`:
+`capture-lease-ack.raw.log` SHA-256
+`3c1adb8748b0a5918e658b86999651a948d857610ca612fcd6b55ac485264e2a`,
+`game-frame-work.raw.log`
+`03f14f12cd9dfa410544965c660d0f7673d1bb2501af21ac976d6f96c66a92f8`,
+`apprun-input-retry.raw.log`
+`5cf0051fdd51adb6be3d4721ed8d4fa941f186dc250614730a66f32cb331556b`,
+and `weston.log`
+`59b0930c1c8a888d3927be7b5abdc6d8b3fedfcb4f69d33250dbfb5c81559ab2`.
+
 ## Paired scalar/GL named-scene qualification
 
 The release contact-sheet target now renders the named `aim` scene through
