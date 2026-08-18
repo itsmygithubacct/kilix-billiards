@@ -83,6 +83,9 @@ make package-all      # build both explicitly named 0.2.0 artifacts
 make release-check    # build, test, install-test, and package both flavors
 ```
 
+`./bin/kilix-billiards --rules-test` runs deterministic illegal-break and
+called-eight resolution fixtures through the production match state machine.
+
 The archives are written as `build/kilix-billiards-0.2.0-portable.tar.gz` and
 `build/kilix-billiards-0.2.0-gpu.tar.gz`. Each is built in an isolated directory
 and contains a `DEPENDENCIES.txt` describing its runtime contract. The portable
