@@ -13,12 +13,13 @@ table/balls/cue/HUD color and depth back, checks semantic evidence at 64x64,
 127x73, and 257x193, proves rendering leaves authority unchanged, and exercises
 frame-state and context-loss errors.
 
-The production-scene test also warms the HUD and renders 1,000 frames with
-readback disabled. It requires zero scene-owned allocations and zero texture
-create/update/destroy operations for an unchanged model; changing power must
-perform one bounded texture update without recreating resources. The reviewed
-Mesa run at `4b7d536` recorded submit p95 below 1 ms at 257x193. This is useful
-CPU submission evidence, not release-GPU frame-pacing qualification.
+The production-scene test also renders 1,000 changing-power frames with
+readback disabled. HUD and settings pixels use scene-owned staging buffers; the
+test requires zero allocation/create/destroy deltas and exactly 1,000 bounded
+texture updates. It also creates two scenes with independent copied cameras and
+proves that mutating one cannot change the other's result. The reviewed Mesa
+run for `63594c5` recorded submit p95 of 0.84 ms at 257x193. This is useful CPU
+submission evidence, not release-GPU frame-pacing qualification.
 
 `tests/test_render.c` renders the production scalar billiards scene at 320x200
 and 640x360. It verifies resize bounds, guarded output buffers, distinct table,
@@ -27,14 +28,18 @@ physics and match authority hashes unchanged.
 
 `tests/test_gpu_platform.c` strictly checks configure dimension retention and
 clamping, ordered keyboard and pointer payload delivery, bounded queue overflow,
-and recovery. `tests/test_pointer.c` checks coordinate conversion at the pane
+and recovery. It also verifies the absolute 60 Hz deadline pacer, late-frame
+skip without drift, clock reversal and saturation, explicit vsync/deadline
+fallback selection, and a fake-clock suspension campaign with no authority
+catch-up. `tests/test_pointer.c` checks coordinate conversion at the pane
 origin and edges, table picking, left-drag aim, right-drag orbit, wheel zoom,
 and focus-loss button release.
 
 `tests/test_wayland_lifecycle.c` is an environment-sensitive native smoke test.
 When the GPU build runs with `WAYLAND_DISPLAY` set, absence or failure is fatal:
 it creates and receives the initial configure for a real xdg-shell surface and
-EGL context, dispatches, swaps, and destroys it. It reports an explicit skip
+EGL context, requests and receives a compositor frame callback, swaps, and
+destroys it. It reports an explicit skip
 when no compositor was provided, so a headless CI pass cannot be mistaken for
 native lifecycle evidence.
 
@@ -75,7 +80,8 @@ semantics, qualitative outcomes, and reviewed final authority hashes.
 - Confirm SIGINT, SIGTERM, SIGHUP, and SIGQUIT cleanup and verify no orphan game,
   Weston, PipeWire, capture, or audio processes remain.
 - Record release-GPU frame p95 at the negotiated pane size and input-to-visible
-  latency; qualify suspend/resume and hidden-pane timing policy.
+  latency. Repository tests prove suspended surfaces stop rendering/authority
+  and resume without catch-up; confirm those transitions in the release host.
 - Confirm DMA-BUF capture/import and zero CPU pixel-wire traffic using host-side
   tracing. Mesa surfaceless readback cannot establish this.
 - Run scalar and GL contact-sheet review on the same named scene and release
