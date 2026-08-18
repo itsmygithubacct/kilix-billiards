@@ -45,8 +45,8 @@ bool kb_controller_toggle_settings(kb_controller *controller) {
 bool kb_controller_settings_input(kb_controller*c,kb_settings*s,int vertical,int horizontal,bool activate)
 {
     if (!c || !s || !c->settings) return false;
-    if (vertical < 0) c->setting_row = (c->setting_row + 4u) % 5u;
-    else if (vertical > 0) c->setting_row = (c->setting_row + 1u) % 5u;
+    if (vertical < 0) c->setting_row = (c->setting_row + 6u) % 7u;
+    else if (vertical > 0) c->setting_row = (c->setting_row + 1u) % 7u;
     if (horizontal || activate)
         return kb_ui_settings_adjust(s,c->setting_row,horizontal ? horizontal : 1);
     return false;

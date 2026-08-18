@@ -212,14 +212,16 @@ static const char *foul_text(kb_foul f){switch(f){case KB_FOUL_NO_CONTACT:return
  case KB_FOUL_INVALID_AUTHORITY:return"INVALID SHOT";default:return"";}}
 static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  char b[96];const kb_match*m=s?s->match:NULL;const kb_ui_hud_model*u=s?s->hud:NULL;double power=s?s->power:0;int n;
+ bool high_contrast=s&&s->settings&&s->settings->high_contrast;int title_style=s&&s->settings&&s->settings->render_scale>=150&&w>=480?3:2;
+ int top_height=s&&s->settings?22+(int)s->settings->render_scale/25:26;if(high_contrast&&top_height<30)top_height=30;
  if(power<0)power=0;
  if(power>1)power=1;
  n=(int)(power*116);
- rect(p,w,h,0,0,(int)w,26,rgba(7,9,14));
+ rect(p,w,h,0,0,(int)w,top_height,high_contrast?rgba(0,0,0):rgba(7,9,14));
  if(u)snprintf(b,sizeof(b),"%s  PLAYER %u",u->practice?"PRACTICE":"LOCAL 8 BALL",u->current_player+1u);
  else if(m)snprintf(b,sizeof(b),"PLAYER %u  SHOT %u",m->current_player+1u,m->shot_number+1u);
  else snprintf(b,sizeof(b),"KILIX BILLIARDS");
- label(p,w,h,10,7,b,rgba(244,242,222),2);
+ label(p,w,h,10,7,b,high_contrast?rgba(255,255,255):rgba(244,242,222),title_style);
  rect(p,w,h,(int)w-132,7,120,13,rgba(38,42,48));rect(p,w,h,(int)w-130,9,n,9,
  s&&s->charging?rgba(242,175,45):rgba(55,190,108));label(p,w,h,(int)w-128,11,"POWER",rgba(255,255,255),1);
  if(s){snprintf(b,sizeof(b),"SPIN %d %d  ELEV %u%%  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),(unsigned)(s->elevation*100.0+.5),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
@@ -249,20 +251,22 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
   static const char*right[]={"LEFT DRAG AIM","RIGHT DRAG ORBIT","WHEEL ZOOM","G AIM GUIDE","X REDUCED MOTION",
   "Z SETTINGS","ARROWS/ENTER BIH","P PAUSE","H CLOSE HELP","ESC QUIT  Q UNUSED"};
   int margin=w<480?6:24,top=h<300?6:24,bottom=(int)h-top-3,start=top+36;
-  int step=(bottom-start-14)/9;if(step<14)step=14;if(step>20)step=20;
-  unsigned i;rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,rgba(8,12,18));
-  rect(p,w,h,margin,top,(int)w-margin*2,3,rgba(240,196,50));rect(p,w,h,margin,bottom,(int)w-margin*2,3,rgba(240,196,50));
+  int large=s->settings&&s->settings->render_scale>=150&&w>=640&&h>=360;
+  int step=(bottom-start-(large?28:14))/9;if(step<(large?28:14))step=large?28:14;if(step>(large?32:20))step=large?32:20;
+  uint32_t border=high_contrast?rgba(255,255,255):rgba(240,196,50);unsigned i;rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,high_contrast?rgba(0,0,0):rgba(8,12,18));
+  rect(p,w,h,margin,top,(int)w-margin*2,3,border);rect(p,w,h,margin,bottom,(int)w-margin*2,3,border);
   label(p,w,h,margin+8,top+8,"KILIX BILLIARDS HELP",rgba(255,222,82),2);
   label(p,w,h,(int)w-56,top+8,"PAUSED",rgba(120,215,174),1);
-  for(i=0;i<10;++i){label(p,w,h,margin+8,start+(int)i*step,left[i],rgba(238,240,230),1);
-   label(p,w,h,(int)w/2+4,start+(int)i*step,right[i],rgba(238,240,230),1);}}
- if(s&&s->settings_open&&s->settings){char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;
+  for(i=0;i<10;++i){label(p,w,h,margin+8,start+(int)i*step,left[i],rgba(238,240,230),large?3:1);
+   label(p,w,h,(int)w/2+4,start+(int)i*step,right[i],rgba(238,240,230),large?3:1);}}
+ if(s&&s->settings_open&&s->settings){char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION","UI SCALE","HIGH CONTRAST"};unsigned i;
   int margin=w<480?6:24,top=h<300?6:24,bottom=(int)h-top-3,start=top+42;
-  int step=(bottom-start-34)/5;if(step<23)step=23;if(step>38)step=38;
-  rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,rgba(8,12,18));
-  rect(p,w,h,margin,top,(int)w-margin*2,3,rgba(240,196,50));rect(p,w,h,margin,bottom,(int)w-margin*2,3,rgba(240,196,50));
+  int large=s->settings->render_scale>=150&&w>=640&&h>=360;
+  int step=(bottom-start-34)/7;if(step<(large?28:17))step=large?28:17;if(step>30)step=30;uint32_t border=high_contrast?rgba(255,255,255):rgba(240,196,50);
+  rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,high_contrast?rgba(0,0,0):rgba(8,12,18));
+  rect(p,w,h,margin,top,(int)w-margin*2,3,border);rect(p,w,h,margin,bottom,(int)w-margin*2,3,border);
   label(p,w,h,margin+8,top+9,"KILIX BILLIARDS SETTINGS",rgba(255,222,82),2);
-  for(i=0;i<5;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");label(p,w,h,margin+16,start+(int)i*step,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),1);}
+  for(i=0;i<7;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else if(i==4)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");else if(i==5)snprintf(line,sizeof line,"%s  %u%%",names[i],s->settings->render_scale);else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->high_contrast?"ON":"OFF");label(p,w,h,margin+16,start+(int)i*step,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),large?3:1);}
   label(p,w,h,margin+8,bottom-20,"ARROWS CHANGE  ENTER TOGGLE  Z CLOSE",rgba(120,215,174),1);}
 }
 

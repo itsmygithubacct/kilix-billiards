@@ -13,19 +13,24 @@ static void test_settings(void) {
     size_t written = 0;
     kb_settings_default(&in);
     in.reduced_motion = true;
+    in.high_contrast = true;
+    in.render_scale = 150u;
     assert(kb_settings_encode(&in, bytes, sizeof(bytes), &written));
     assert(written == sizeof(bytes));
     memset(&out, 0, sizeof(out));
     assert(kb_settings_decode(bytes, written, &out));
     assert(out.master_volume == 100u && out.effects_volume == 90u);
-    assert(out.reduced_motion);
-    bytes[0] = 1u; bytes[14] = 0u;
+    assert(out.reduced_motion && out.high_contrast && out.render_scale == 150u);
+    bytes[0] = 1u; bytes[14] = 0u; bytes[15] = 0u;
     assert(kb_settings_decode(bytes, written, &out));
-    assert(!out.reduced_motion); /* Version-one reserved bytes migrate to the default. */
+    assert(!out.reduced_motion && !out.high_contrast); /* V1 reserved bytes migrate to defaults. */
     bytes[0] = 2u;
     bytes[14] = 1u;
     assert(kb_settings_decode(bytes, written, &out));
-    bytes[0] = 3u;
+    assert(out.reduced_motion && !out.high_contrast);
+    bytes[0] = 3u; bytes[15] = 1u;
+    assert(kb_settings_decode(bytes, written, &out)&&out.high_contrast);
+    bytes[0] = 4u;
     assert(!kb_settings_decode(bytes, written, &out));
     bytes[0] = 1u; bytes[10] = 2u;
     assert(!kb_settings_decode(bytes, written, &out));

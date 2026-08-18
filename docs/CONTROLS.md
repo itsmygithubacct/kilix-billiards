@@ -27,7 +27,7 @@ Kilix Billiards is fully playable from the keyboard and supports direct mouse ai
 | `Q` | Unused (does not quit) |
 | `G` | Toggle the approximate aim guide |
 | `X` | Toggle reduced-motion camera tracking |
-| `Z` | Open keyboard settings (volume and accessibility) |
+| `Z` | Open keyboard settings (volume, UI scale, contrast, and motion) |
 | `R` | Re-rack in practice, or after game over |
 
 The aiming line is a guide, not a promised trajectory. Spin, cushions, object
@@ -42,3 +42,7 @@ The full help screen is available in both graphics backends. Opening it blocks
 gameplay input and stops simulation until it is closed with `H`; Escape still
 quits directly from help. In compact terminal panes the scalar help screen uses
 a two-column control index so every binding remains visible without scrolling.
+UI Scale changes the footprint of HUD and modal presentation in both graphics
+backends. High Contrast adds bright panel boundaries and maximizes text/panel
+separation. Camera shake is not used in this release, so no shake control is
+needed; Reduced Motion disables action-camera tracking.

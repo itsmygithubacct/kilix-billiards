@@ -66,18 +66,18 @@ bool kb_gpu_scene_init(kb_gpu_scene*s,unsigned w,unsigned h,bool readback)
  return true;}
 static bool refresh_hud(kb_gpu_scene*s,const kb_ui_hud_model*model)
 {uint32_t*p;kr3d_error e;if(!s||!model)return false;if(s->hud_ready&&memcmp(&s->hud_model,model,sizeof(*model))==0)return true;
- p=malloc((size_t)KB_UI_HUD_WIDTH*KB_UI_HUD_HEIGHT*sizeof(*p));if(!p)return false;
+ p=malloc((size_t)KB_UI_HUD_WIDTH*KB_UI_HUD_HEIGHT*sizeof(*p));if(!p)return false;++s->stats.transient_allocations;
  if(!kb_ui_hud_rgba(model,p,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT)){free(p);return false;}
  if(s->hud_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p};
-  bool ok=kr3d_gl_texture_update(s->d,s->hud_texture,&update,&e);free(p);if(!ok)return false;}
+  bool ok=kr3d_gl_texture_update(s->d,s->hud_texture,&update,&e);free(p);if(!ok)return false;++s->stats.texture_updates;}
  else{kr3d_texture_desc texture={sizeof texture,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};
-  bool ok=kr3d_gl_texture_create(s->d,&texture,&s->hud_texture,&e)&&textured_material(s,s->hud_texture,&s->hud);free(p);if(!ok)return false;}
+  bool ok=kr3d_gl_texture_create(s->d,&texture,&s->hud_texture,&e)&&textured_material(s,s->hud_texture,&s->hud);free(p);if(!ok)return false;++s->stats.texture_creates;}
  s->hud_model=*model;s->hud_ready=true;return true;}
 static bool refresh_settings(kb_gpu_scene*s,const kb_settings*settings,unsigned selected)
-{uint32_t*p;kr3d_error e;bool ok;if(s->settings_ready&&s->setting_row==selected&&memcmp(&s->settings_model,settings,sizeof(*settings))==0)return true;p=malloc((size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT*sizeof(*p));if(!p)return false;
+{uint32_t*p;kr3d_error e;bool ok;if(s->settings_ready&&s->setting_row==selected&&memcmp(&s->settings_model,settings,sizeof(*settings))==0)return true;p=malloc((size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT*sizeof(*p));if(!p)return false;++s->stats.transient_allocations;
  ok=kb_ui_settings_rgba(settings,selected,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT);if(ok&&s->settings_ready){kr3d_texture_update_desc update={sizeof update,0,0,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p};ok=kr3d_gl_texture_update(s->d,s->settings_texture,&update,&e);}
  else if(ok){kr3d_texture_desc texture={sizeof texture,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};ok=kr3d_gl_texture_create(s->d,&texture,&s->settings_texture,&e)&&textured_material(s,s->settings_texture,&s->settings);}
- free(p);if(ok){s->settings_model=*settings;s->setting_row=selected;s->settings_ready=true;}return ok;}
+ free(p);if(ok){if(s->settings_ready)++s->stats.texture_updates;else ++s->stats.texture_creates;s->settings_model=*settings;s->setting_row=selected;s->settings_ready=true;}return ok;}
 void kb_gpu_scene_destroy(kb_gpu_scene*s){kr3d_gl_device_destroy(s->d);memset(s,0,sizeof*s);}
 static bool scaled(kb_gpu_scene*s,kr3d_mesh_handle mesh,kr3d_material_handle mat,float x,float y,float z,float sx,float sy,float sz)
 {kr3d_draw_desc d={sizeof d,mesh,mat,kr3d_mat4_mul(kr3d_mat4_translate((kr3d_vec3){x,y,z}),kr3d_mat4_scale((kr3d_vec3){sx,sy,sz}))};kr3d_error e;return kr3d_gl_draw(s->d,&d,&e);}
@@ -101,18 +101,6 @@ static bool cue_pose(kb_gpu_scene*s,float x,float y,float aim,float elevation,fl
  model.m[12]=center.x;model.m[13]=center.y;model.m[14]=center.z;model.m[15]=1;
  draw=(kr3d_draw_desc){sizeof draw,s->cube,s->cue,model};if(!kr3d_gl_draw(s->d,&draw,&error))return false;
  return scaled(s,s->sphere,s->pocket,tip.x,tip.y,tip.z,.016f,.016f,.016f);}
-static bool overlay(kb_gpu_scene*s,kr3d_material_handle material,float sx,float sy,float up_offset)
-{kr3d_vec3 eye,target,forward,right,up,pos;kr3d_mat4 model={{0}};kr3d_draw_desc d;kr3d_error e;if(!active_camera)return false;
- eye=(kr3d_vec3){(float)active_camera->position[0],(float)active_camera->position[1],(float)active_camera->position[2]};
- target=(kr3d_vec3){(float)active_camera->target[0],(float)active_camera->target[1],(float)active_camera->target[2]};
- if(!kr3d_vec3_normalize(kr3d_vec3_sub(target,eye),&forward)||!kr3d_vec3_normalize(kr3d_vec3_cross(forward,(kr3d_vec3){0,0,1}),&right)||
-    !kr3d_vec3_normalize(kr3d_vec3_cross(right,forward),&up))return false;
- pos=kr3d_vec3_add(kr3d_vec3_add(eye,kr3d_vec3_scale(forward,.75f)),kr3d_vec3_scale(up,up_offset));
- model.m[0]=right.x*sx;model.m[1]=right.y*sx;model.m[2]=right.z*sx;
- model.m[4]=up.x*sy;model.m[5]=up.y*sy;model.m[6]=up.z*sy;
- model.m[8]=-forward.x;model.m[9]=-forward.y;model.m[10]=-forward.z;
- model.m[12]=pos.x;model.m[13]=pos.y;model.m[14]=pos.z;model.m[15]=1;
- d=(kr3d_draw_desc){sizeof d,s->quad,material,model};return kr3d_gl_draw(s->d,&d,&e);}
 static bool screen_rect(kb_gpu_scene*s,kr3d_material_handle material,float nx,float ny,float half_w,float half_h,float aspect,float distance)
 {kr3d_vec3 eye,target,forward,right,up,pos;kr3d_mat4 model={{0}};kr3d_draw_desc d;kr3d_error e;float half_y=tanf(.78f*.5f)*distance,half_x=half_y*aspect;if(!active_camera)return false;
  eye=(kr3d_vec3){(float)active_camera->position[0],(float)active_camera->position[1],(float)active_camera->position[2]};target=(kr3d_vec3){(float)active_camera->target[0],(float)active_camera->target[1],(float)active_camera->target[2]};
@@ -121,6 +109,13 @@ static bool screen_rect(kb_gpu_scene*s,kr3d_material_handle material,float nx,fl
  model.m[0]=right.x*half_w*2*half_x;model.m[1]=right.y*half_w*2*half_x;model.m[2]=right.z*half_w*2*half_x;
  model.m[4]=up.x*half_h*2*half_y;model.m[5]=up.y*half_h*2*half_y;model.m[6]=up.z*half_h*2*half_y;model.m[8]=-forward.x;model.m[9]=-forward.y;model.m[10]=-forward.z;model.m[12]=pos.x;model.m[13]=pos.y;model.m[14]=pos.z;model.m[15]=1;
  d=(kr3d_draw_desc){sizeof d,s->quad,material,model};return kr3d_gl_draw(s->d,&d,&e);}
+static bool accessible_panel(kb_gpu_scene*s,kr3d_material_handle material,float nx,float ny,
+                             float base_w,float base_h,float aspect,const kb_settings*settings)
+{float factor=settings?(float)settings->render_scale/100.0f:1.0f;
+ float half_w=fminf(.49f,base_w*factor),half_h=fminf(.49f,base_h*factor);
+ if(settings&&settings->high_contrast&&!screen_rect(s,s->cursor_light,nx,ny,
+    fminf(.495f,half_w+.008f),fminf(.495f,half_h+.008f),aspect,.751f))return false;
+ return screen_rect(s,material,nx,ny,half_w,half_h,aspect,.75f);}
 static bool screen_line(kb_gpu_scene*s,kr3d_material_handle material,float x0,float y0,float x1,float y1,float aspect,float distance)
 {kr3d_vec3 eye,target,forward,right,up,p0,p1,half,perp,pos;kr3d_mat4 model={{0}};kr3d_draw_desc draw;kr3d_error e;float half_y=tanf(.78f*.5f)*distance,half_x=half_y*aspect;if(!active_camera)return false;
  eye=(kr3d_vec3){(float)active_camera->position[0],(float)active_camera->position[1],(float)active_camera->position[2]};target=(kr3d_vec3){(float)active_camera->target[0],(float)active_camera->target[1],(float)active_camera->target[2]};if(!kr3d_vec3_normalize(kr3d_vec3_sub(target,eye),&forward)||!kr3d_vec3_normalize(kr3d_vec3_cross(forward,(kr3d_vec3){0,0,1}),&right)||!kr3d_vec3_normalize(kr3d_vec3_cross(right,forward),&up))return false;
@@ -152,12 +147,11 @@ bool kb_gpu_scene_draw(kb_gpu_scene*s,const kb_physics_world*w,unsigned width,un
   float cue_elevation=h?(float)h->elevation_percent*.01f:0,cue_power=h?(float)h->power_percent*.01f:0;
   if((show_guide&&!rotated(s,s->cube,s->guide,x+dx*.50f,y+dy*.50f,.030f,.48f,.003f,.003f,a))||
      !cue_pose(s,x,y,a,cue_elevation,cue_power))return false;}
- if(help){if(!overlay(s,s->help,.45f,.45f,0))return false;}
- else if(settings_open){if(!refresh_settings(s,settings,setting_row)||!overlay(s,s->settings,.45f,.38f,0))return false;}
- else if((!refresh_hud(s,h))||!overlay(s,s->hud,.46f,.115f,.20f))return false;
+ {float aspect=(float)width/(float)height;
+  if(help){if(!accessible_panel(s,s->help,.5f,.5f,.45f,.45f,aspect,settings))return false;}
+  else if(settings_open){if(!refresh_settings(s,settings,setting_row)||!accessible_panel(s,s->settings,.5f,.5f,.45f,.38f,aspect,settings))return false;}
+  else if((!refresh_hud(s,h))||!accessible_panel(s,s->hud,.5f,.20f,.46f,.115f,aspect,settings))return false;}
  if(!pointer_feedback_gl(s,pointer,width,height))return false;
  {s->last_result=(kr3d_frame_result){.struct_size=sizeof s->last_result};return kr3d_gl_frame_end(s->d,&s->last_result,&e);}}
 const kr3d_frame_result *kb_gpu_scene_result(const kb_gpu_scene*s){return s?&s->last_result:NULL;}
-
-
-
+kb_gpu_scene_stats kb_gpu_scene_get_stats(const kb_gpu_scene*s){return s?s->stats:(kb_gpu_scene_stats){0};}

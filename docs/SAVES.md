@@ -8,7 +8,8 @@ atomically.
 By default data lives below `$XDG_DATA_HOME/kilix-billiards`, or
 `~/.local/share/kilix-billiards` when `XDG_DATA_HOME` is unset:
 
-- `settings.kbst` — volume, mute, aim-guide, and render-scale preferences.
+- `settings.kbst` — volume, mute, aim-guide, UI-scale, high-contrast, and
+  reduced-motion preferences.
 - `match.kbms` — between-shot match authority and all deterministic ball state.
 
 Match-save version 2 binds the payload to the runtime content that created it.

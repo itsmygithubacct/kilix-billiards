@@ -49,8 +49,8 @@ static void modal_layout(const kb_physics_world *world,const kb_match *match,
     assert(kb_renderer_draw(renderer,world,&state,pixels,depth,width,height));
     assert(color_count(pixels,width,margin,top,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
     assert(color_count(pixels,width,margin,bottom,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
-    start=top+42;step=(bottom-start-34)/5;if(step<23)step=23;if(step>38)step=38;
-    for(int row=0;row<5;++row)
+    start=top+42;step=(bottom-start-34)/7;if(step<17)step=17;if(step>30)step=30;
+    for(int row=0;row<7;++row)
         assert(color_count(pixels,width,margin+16,start+row*step,(int)width-margin*2-32,14,row==2?selected:white)>0);
     assert(color_count(pixels,width,margin+8,bottom-20,(int)width-margin*2-16,14,teal)>0);
     kb_renderer_destroy(renderer);free(depth);free(pixels);
@@ -95,6 +95,12 @@ int main(void) {
     state.spin_x=-.4;state.spin_y=.3;state.show_controls=true;
     state.status="LOCAL 8-BALL";
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&normal_hash);
+    {kb_settings accessibility;uint64_t accessible_default,accessible_scaled,accessible_contrast;
+     kb_settings_default(&accessibility);state.settings=&accessibility;
+     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_default);
+     accessibility.render_scale=150;draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_scaled);
+     accessibility.high_contrast=true;draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&accessible_contrast);
+     assert(accessible_default!=accessible_scaled&&accessible_scaled!=accessible_contrast);state.settings=NULL;}
 
     state.called_pocket=5;
     draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&called_hash);

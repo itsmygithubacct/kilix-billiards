@@ -84,15 +84,17 @@ bool kb_ui_help_rgba(uint32_t*p,uint32_t w,uint32_t h)
  return true;}
 
 bool kb_ui_settings_adjust(kb_settings*s,unsigned row,int direction)
-{if(!s||row>4||direction==0)return false;switch(row){
+{if(!s||row>6||direction==0)return false;switch(row){
  case 0:s->master_volume=(uint8_t)(direction>0?(s->master_volume<95?s->master_volume+5:100):(s->master_volume>5?s->master_volume-5:0));break;
  case 1:s->effects_volume=(uint8_t)(direction>0?(s->effects_volume<95?s->effects_volume+5:100):(s->effects_volume>5?s->effects_volume-5:0));break;
  case 2:s->muted=!s->muted;break;case 3:s->show_aim_guide=!s->show_aim_guide;break;
- case 4:s->reduced_motion=!s->reduced_motion;break;default:return false;}return true;}
+ case 4:s->reduced_motion=!s->reduced_motion;break;
+ case 5:s->render_scale=(uint16_t)(direction>0?(s->render_scale<200?s->render_scale+25:200):(s->render_scale>50?s->render_scale-25:50));break;
+ case 6:s->high_contrast=!s->high_contrast;break;default:return false;}return true;}
 
 bool kb_ui_settings_rgba(const kb_settings*s,unsigned selected,uint32_t*p,uint32_t w,uint32_t h)
-{char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;uint32_t x,y;if(!s||!p||selected>4||w<320||h<300)return false;
+{char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION","UI SCALE","HIGH CONTRAST"};unsigned i;uint32_t x,y;if(!s||!p||selected>6||w<320||h<300)return false;
  for(y=0;y<h;++y)for(x=0;x<w;++x)p[(size_t)y*w+x]=color(8,12,18);
  text(p,w,h,42,30,"KILIX BILLIARDS SETTINGS",color(255,222,82),2);
- for(i=0;i<5;++i){const char*value="";if(i==0)snprintf(line,sizeof line,"%s   %u",names[i],s->master_volume);else if(i==1)snprintf(line,sizeof line,"%s   %u",names[i],s->effects_volume);else if(i==2)value=s->muted?"ON":"OFF";else if(i==3)value=s->show_aim_guide?"ON":"OFF";else if(i==4)value=s->reduced_motion?"ON":"OFF";if(i>=2)snprintf(line,sizeof line,"%s   %s",names[i],value);text(p,w,h,55,88+(int)i*38,line,i==selected?color(255,222,82):color(235,238,228),1);}
+ for(i=0;i<7;++i){const char*value="";if(i==0)snprintf(line,sizeof line,"%s   %u",names[i],s->master_volume);else if(i==1)snprintf(line,sizeof line,"%s   %u",names[i],s->effects_volume);else if(i==5)snprintf(line,sizeof line,"%s   %u%%",names[i],s->render_scale);else {if(i==2)value=s->muted?"ON":"OFF";else if(i==3)value=s->show_aim_guide?"ON":"OFF";else if(i==4)value=s->reduced_motion?"ON":"OFF";else value=s->high_contrast?"ON":"OFF";snprintf(line,sizeof line,"%s   %s",names[i],value);}text(p,w,h,55,78+(int)i*34,line,i==selected?color(255,222,82):color(235,238,228),1);}
  text(p,w,h,42,330,"UP DOWN SELECT   LEFT RIGHT CHANGE",color(120,215,174),1);text(p,w,h,42,352,"ENTER TOGGLE   Z CLOSE",color(185,190,185),1);return true;}

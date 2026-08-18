@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KB_SETTINGS_VERSION 2u
+#define KB_SETTINGS_VERSION 3u
 #define KB_MATCH_SAVE_VERSION 2u
 #define KB_SETTINGS_ENCODED_SIZE 20u
 #define KB_MATCH_SAVE_MAX_SIZE 4096u
@@ -22,6 +22,7 @@ typedef struct kb_settings {
     bool show_aim_guide;
     uint16_t render_scale; /* 50..200 percent */
     bool reduced_motion;
+    bool high_contrast;
 } kb_settings;
 
 void kb_settings_default(kb_settings *settings);

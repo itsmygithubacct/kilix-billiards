@@ -50,7 +50,7 @@ void kb_settings_default(kb_settings *settings) {
     if (!settings) return;
     *settings = (kb_settings){.master_volume=100,.effects_volume=90,
         .muted=false,.show_aim_guide=true,.render_scale=100,
-        .reduced_motion=false};
+        .reduced_motion=false,.high_contrast=false};
 }
 
 bool kb_settings_valid(const kb_settings *s) {
@@ -72,7 +72,8 @@ bool kb_settings_encode(const kb_settings *s, uint8_t *dst, size_t cap,
         !kilixstate_write_bool(&w, s->show_aim_guide) ||
         !kilixstate_write_u16(&w, s->render_scale) ||
         !kilixstate_write_bool(&w, s->reduced_motion) ||
-        !kilixstate_write_zeroes(&w, 5u)) return false;
+        !kilixstate_write_bool(&w, s->high_contrast) ||
+        !kilixstate_write_zeroes(&w, 4u)) return false;
     *written = kilixstate_writer_size(&w);
     return *written == KB_SETTINGS_ENCODED_SIZE;
 }
@@ -82,9 +83,10 @@ bool kb_settings_decode(const uint8_t *src, size_t size, kb_settings *out) {
     kb_settings tmp;
     uint32_t version = 0, magic = 0;
     if (!src || !out || size != KB_SETTINGS_ENCODED_SIZE) return false;
+    memset(&tmp, 0, sizeof(tmp));
     kilixstate_reader_init(&r, src, size);
     if (!kilixstate_read_u32(&r, &version) ||
-        (version != 1u && version != KB_SETTINGS_VERSION) ||
+        (version != 1u && version != 2u && version != KB_SETTINGS_VERSION) ||
         !kilixstate_read_u32(&r, &magic) || magic != KB_SETTINGS_MAGIC ||
         !kilixstate_read_u8(&r, &tmp.master_volume) ||
         !kilixstate_read_u8(&r, &tmp.effects_volume) ||
@@ -93,6 +95,8 @@ bool kb_settings_decode(const uint8_t *src, size_t size, kb_settings *out) {
         !kilixstate_read_u16(&r, &tmp.render_scale)) return false;
     if (version == 1u) tmp.reduced_motion = false;
     else if (!kilixstate_read_bool(&r, &tmp.reduced_motion)) return false;
+    if (version < 3u) tmp.high_contrast = false;
+    else if (!kilixstate_read_bool(&r, &tmp.high_contrast)) return false;
     if (!kilixstate_reader_require_zero_tail(&r) || !kb_settings_valid(&tmp)) return false;
     *out = tmp;
     return true;
