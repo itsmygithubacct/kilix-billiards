@@ -17,6 +17,7 @@ typedef struct kb_gpu_scene {
  kb_gpu_failure failure;
 } kb_gpu_scene;
 bool kb_gpu_scene_init(kb_gpu_scene*,unsigned,unsigned,bool);
+bool kb_gpu_scene_init_fault(kb_gpu_scene*,unsigned,unsigned,bool,kr3d_gl_fault);
 void kb_gpu_scene_destroy(kb_gpu_scene*);
 void kb_gpu_scene_set_camera(kb_gpu_scene*,const kb_camera*);
 const kr3d_frame_result *kb_gpu_scene_result(const kb_gpu_scene*);
