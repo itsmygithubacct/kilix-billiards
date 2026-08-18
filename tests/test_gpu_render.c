@@ -4,6 +4,8 @@
 #ifdef KB_HAVE_GPU
 
 #include "kb_ball_texture.h"
+#include "kb_gpu_scene.h"
+#include "kb_game.h"
 #include "kr3d_gl.h"
 
 #include <EGL/egl.h>
@@ -72,7 +74,7 @@ int main(void)
     EGLDisplay display=EGL_NO_DISPLAY;EGLContext context=EGL_NO_CONTEXT;
     EGLSurface surface=EGL_NO_SURFACE;kr3d_gl_device*device=NULL;int status=EXIT_FAILURE;
     kr3d_mesh_handle table=0,sphere=0;kr3d_texture_handle texture=0;
-    kr3d_material_handle cloth=0,ball=0;kr3d_error error={0};
+    kr3d_material_handle cloth=0,ball=0;kr3d_error error={0};kb_gpu_scene production={0};kb_physics_world world;kb_match match;kb_camera camera;kb_ui_hud_model hud;kb_settings settings;kb_pointer pointer;uint64_t authority=0;
     PFNEGLGETPLATFORMDISPLAYEXTPROC platform=(PFNEGLGETPLATFORMDISPLAYEXTPROC)
         eglGetProcAddress("eglGetPlatformDisplayEXT");
     if(platform)display=platform(EGL_PLATFORM_SURFACELESS_MESA,EGL_DEFAULT_DISPLAY,NULL);
@@ -89,6 +91,7 @@ int main(void)
       EGL_CONTEXT_OPENGL_PROFILE_MASK,EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT,EGL_NONE};
     context=eglCreateContext(display,config,EGL_NO_CONTEXT,context_attributes);CHECK(context!=EGL_NO_CONTEXT);
     CHECK(eglMakeCurrent(display,surface,surface,context));
+    CHECK(kb_game_begin(&world,&match,UINT64_C(1337)));authority=kb_physics_hash(&world);kb_camera_init(&camera);kb_camera_update(&camera,0);kb_gpu_scene_set_camera(&camera);kb_settings_default(&settings);kb_pointer_init(&pointer);CHECK(kb_ui_hud_from_match(&hud,&match,false,.25,0,0,0,0,false,false));CHECK(kb_gpu_scene_init(&production,257,193,true));CHECK(kb_gpu_scene_draw(&production,&world,64,64,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_result(&production)->color&&kb_gpu_scene_result(&production)->depth);CHECK(kb_gpu_scene_draw(&production,&world,127,73,.25,false,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_gpu_scene_draw(&production,&world,257,193,.25,true,true,0,true,&hud,false,&settings,0,false,&pointer));CHECK(kb_physics_hash(&world)==authority);{const kr3d_frame_result*r=kb_gpu_scene_result(&production);size_t center=(size_t)(r->height/2u)*r->width+r->width/2u;CHECK(r->submitted_triangles>1000u&&r->color[center]!=UINT32_C(0xff0c0c0b)&&r->depth[center]<1.0f);}
 
     kr3d_device_desc device_desc={sizeof device_desc,4,2,4,257,193};
     kr3d_gl_options options={sizeof options,true,true};
@@ -123,6 +126,7 @@ int main(void)
     CHECK(eglMakeCurrent(display,surface,surface,context));
     status=EXIT_SUCCESS;
 done:
+    kb_gpu_scene_destroy(&production);kb_gpu_scene_set_camera(NULL);
     kr3d_gl_device_destroy(device);
     if(display!=EGL_NO_DISPLAY){
       eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);

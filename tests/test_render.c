@@ -20,6 +20,42 @@ static void draw_state(kb_renderer *renderer,const kb_physics_world *world,
     *hash=pixels_hash(pixels,(size_t)width*height);
 }
 
+static size_t color_count(const uint32_t *pixels,unsigned width,int x,int y,
+                          int region_width,int region_height,uint32_t color) {
+    size_t count=0;
+    for(int yy=y;yy<y+region_height;++yy)for(int xx=x;xx<x+region_width;++xx)
+        if(xx>=0&&yy>=0&&xx<(int)width&&pixels[(size_t)yy*width+(size_t)xx]==color)++count;
+    return count;
+}
+
+static void modal_layout(const kb_physics_world *world,const kb_match *match,
+                         unsigned width,unsigned height) {
+    const uint32_t gold=UINT32_C(0xff32c4f0),selected=UINT32_C(0xff52deff);
+    const uint32_t white=UINT32_C(0xffe6f0ee);
+    const uint32_t teal=UINT32_C(0xffaed778);kb_settings settings;
+    size_t count=(size_t)width*height;uint32_t *pixels=malloc(count*sizeof(*pixels));
+    float *depth=malloc(count*sizeof(*depth));kb_renderer *renderer=kb_renderer_create(width,height);
+    kb_render_state state={.match=match,.help=true};int margin=width<480?6:24;
+    int top=height<300?6:24,bottom=(int)height-top-3,start=top+36;
+    int step=(bottom-start-14)/9;if(step<14)step=14;if(step>20)step=20;
+    assert(pixels&&depth&&renderer&&kb_renderer_draw(renderer,world,&state,pixels,depth,width,height));
+    assert(color_count(pixels,width,margin,top,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
+    assert(color_count(pixels,width,margin,bottom,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
+    for(int row=0;row<10;++row){
+        assert(color_count(pixels,width,margin+8,start+row*step,(int)width/2-margin-8,14,white)>0);
+        assert(color_count(pixels,width,(int)width/2+4,start+row*step,(int)width/2-margin-4,14,white)>0);
+    }
+    kb_settings_default(&settings);state.help=false;state.settings_open=true;state.settings=&settings;state.setting_row=2;
+    assert(kb_renderer_draw(renderer,world,&state,pixels,depth,width,height));
+    assert(color_count(pixels,width,margin,top,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
+    assert(color_count(pixels,width,margin,bottom,(int)width-margin*2,3,gold)==(size_t)((int)width-margin*2)*3u);
+    start=top+42;step=(bottom-start-34)/5;if(step<23)step=23;if(step>38)step=38;
+    for(int row=0;row<5;++row)
+        assert(color_count(pixels,width,margin+16,start+row*step,(int)width-margin*2-32,14,row==2?selected:white)>0);
+    assert(color_count(pixels,width,margin+8,bottom-20,(int)width-margin*2-16,14,teal)>0);
+    kb_renderer_destroy(renderer);free(depth);free(pixels);
+}
+
 int main(void) {
     enum { WIDTH=320, HEIGHT=200 };
     const uint32_t color_guard=UINT32_C(0x5aa55aa5);
@@ -139,13 +175,19 @@ int main(void) {
 
     assert(kb_physics_hash(&world)==world_authority&&kb_match_hash(&match)==match_authority);
 
+    modal_layout(&world,&match,320,200);
+    modal_layout(&world,&match,640,400);
+    modal_layout(&world,&match,641,359);
+    modal_layout(&world,&match,360,640);
+    modal_layout(&world,&match,960,240);
+
     /* Intentional visual changes update these reviewed scalar goldens together. */
     assert(normal_hash==UINT64_C(0x245c55c745c94c83));
     assert(called_hash==UINT64_C(0xeb7f6f23a6ca3e0b));
     assert(placing_hash==UINT64_C(0x52f1bee2f4429df5));
     assert(paused_hash==UINT64_C(0x17294ffcd3e502bb));
     assert(overhead_hash==UINT64_C(0x42dba0d063a4f26d));
-    assert(help_hash==UINT64_C(0x3a40ff9e1fa2a07c));
+    assert(help_hash==UINT64_C(0x0ca1ded1e5a27769));
 
     kb_renderer_destroy(renderer);free(depth_storage);free(storage);
     return 0;

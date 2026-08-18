@@ -40,4 +40,5 @@ game restores the terminal modes it changed.
 
 The full help screen is available in both graphics backends. Opening it blocks
 gameplay input and stops simulation until it is closed with `H`; Escape still
-quits directly from help.
+quits directly from help. In compact terminal panes the scalar help screen uses
+a two-column control index so every binding remains visible without scrolling.

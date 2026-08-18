@@ -27,7 +27,7 @@ override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
 BUILD_DIR = build
 BIN_DIR = bin
 BIN = $(BIN_DIR)/kilix-billiards
-GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c
+GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c
 SRC_BASE = $(filter-out $(GPU_ALL_SRC),$(wildcard src/*.c src/physics/*.c))
 ENABLE_GPU ?= auto
 GPU_PACKAGES = wayland-client wayland-egl wayland-protocols xkbcommon egl gl
@@ -49,7 +49,7 @@ GPU_PROTOCOL_SOURCE = $(GPU_GENERATED_DIR)/xdg-shell-protocol.c
 GPU_PROTOCOL_OBJ = $(GPU_GENERATED_DIR)/xdg-shell-protocol.o
 KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_DIR)/build/libkilix-render-3d-gl.a
 ifeq ($(GPU_ENABLED),1)
-SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c
+SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c
 GPU_EXTRA_OBJ = $(GPU_PROTOCOL_OBJ)
 GPU_EXTRA_LIB = $(KILIX_RENDER_3D_GL_LIB)
 override CPPFLAGS += -DKB_HAVE_GPU=1 -I$(GPU_GENERATED_DIR) $(shell pkg-config --cflags $(GPU_PACKAGES))
@@ -67,6 +67,7 @@ TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules
 TEST_REPLAY_NAMES = test_replay_verify
 TEST_PROPERTY_NAMES = test_property
+TEST_FUZZ_NAMES = test_fuzz_smoke
 TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
@@ -162,6 +163,9 @@ test-replay: $(call test_bins,$(TEST_REPLAY_NAMES))
 test-property: $(call test_bins,$(TEST_PROPERTY_NAMES))
 	@set -eu; for test_bin in $^; do "$$test_bin"; done
 
+test-fuzz: $(call test_bins,$(TEST_FUZZ_NAMES))
+	@set -eu; for test_bin in $^; do "$$test_bin"; done
+
 test-render: $(call test_bins,$(TEST_RENDER_NAMES))
 	@set -eu; for test_bin in $^; do "$$test_bin"; done
 
@@ -171,7 +175,7 @@ test-platform: $(call test_bins,$(TEST_PLATFORM_NAMES))
 test-assets: check-audio $(BIN)
 	KILIX_BILLIARDS_DATA_DIR="$(CURDIR)" $(BIN) --asset-check
 
-test: test-fast test-physics test-rules test-replay test-render test-platform $(BIN)
+test: test-fast test-physics test-rules test-replay test-fuzz test-render test-platform $(BIN)
 	$(BIN) --selftest 1337 10
 	@if $(BIN) --selftest 1 0 >/dev/null 2>&1; then exit 1; fi
 
@@ -318,7 +322,7 @@ release-check-gpu:
 		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-install" test-install
 	$(MAKE) package-gpu
 
-release-check: release-check-portable release-check-gpu test-property benchmark
+release-check: release-check-portable release-check-gpu test-property test-fuzz benchmark
 	$(MAKE) check-audio
 	$(MAKE) test-assets
 	$(MAKE) test-uninstall-safety
@@ -327,7 +331,7 @@ release-check: release-check-portable release-check-gpu test-property benchmark
 clean:
 	tools/safe-rm-tree.sh "$(BUILD_DIR)" "$(BIN_DIR)"
 
-.PHONY: all test test-fast test-physics test-rules test-replay test-property test-render test-platform \
+.PHONY: all test test-fast test-physics test-rules test-replay test-property test-fuzz test-render test-platform \
 	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
 	test-uninstall-safety analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \

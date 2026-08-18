@@ -244,19 +244,26 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  if(s&&s->paused){rect(p,w,h,(int)w/2-90,(int)h/2-22,180,44,rgba(7,9,14));
  label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
  label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
- if(s&&s->help){static const char*lines[]={"A D AIM  F HOLD FINE  E B ELEV","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
-  "I J K L  SPIN","BRACKETS  CALL POCKET","LEFT DRAG  POINT CUE","RIGHT DRAG / WHEEL  ORBIT / ZOOM",
-  "C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
-  "G  AIM GUIDE  X  REDUCED MOTION","Z  SETTINGS","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
-  rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));
-  rect(p,w,h,34,31,(int)w-68,3,rgba(240,196,50));rect(p,w,h,34,(int)h-34,(int)w-68,3,rgba(240,196,50));
-  label(p,w,h,62,45,"KILIX BILLIARDS HELP",rgba(255,222,82),2);
-  label(p,w,h,62,65,"GAMEPLAY IS PAUSED",rgba(120,215,174),1);
-  for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)label(p,w,h,62,86+(int)i*16,lines[i],rgba(238,240,230),1);}
+ if(s&&s->help){static const char*left[]={"A/D OR ARROWS AIM","F HOLD FINE AIM","E/B CUE ELEVATION","UP/DOWN POWER","SPACE/ENTER SHOOT",
+  "I/J/K/L SPIN","[/] CALL POCKET","C/V ORBIT CAMERA","W/S CAMERA HEIGHT","TAB/O OVERHEAD"};
+  static const char*right[]={"LEFT DRAG AIM","RIGHT DRAG ORBIT","WHEEL ZOOM","G AIM GUIDE","X REDUCED MOTION",
+  "Z SETTINGS","ARROWS/ENTER BIH","P PAUSE","H CLOSE HELP","ESC QUIT  Q UNUSED"};
+  int margin=w<480?6:24,top=h<300?6:24,bottom=(int)h-top-3,start=top+36;
+  int step=(bottom-start-14)/9;if(step<14)step=14;if(step>20)step=20;
+  unsigned i;rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,rgba(8,12,18));
+  rect(p,w,h,margin,top,(int)w-margin*2,3,rgba(240,196,50));rect(p,w,h,margin,bottom,(int)w-margin*2,3,rgba(240,196,50));
+  label(p,w,h,margin+8,top+8,"KILIX BILLIARDS HELP",rgba(255,222,82),2);
+  label(p,w,h,(int)w-56,top+8,"PAUSED",rgba(120,215,174),1);
+  for(i=0;i<10;++i){label(p,w,h,margin+8,start+(int)i*step,left[i],rgba(238,240,230),1);
+   label(p,w,h,(int)w/2+4,start+(int)i*step,right[i],rgba(238,240,230),1);}}
  if(s&&s->settings_open&&s->settings){char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;
-  rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));label(p,w,h,62,50,"KILIX BILLIARDS SETTINGS",rgba(255,222,82),2);
-  for(i=0;i<5;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");label(p,w,h,70,92+(int)i*30,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),2);}
-  label(p,w,h,62,(int)h-64,"ARROWS CHANGE  ENTER TOGGLE  Z CLOSE",rgba(120,215,174),1);}
+  int margin=w<480?6:24,top=h<300?6:24,bottom=(int)h-top-3,start=top+42;
+  int step=(bottom-start-34)/5;if(step<23)step=23;if(step>38)step=38;
+  rect(p,w,h,margin,top,(int)w-margin*2,(int)h-top*2,rgba(8,12,18));
+  rect(p,w,h,margin,top,(int)w-margin*2,3,rgba(240,196,50));rect(p,w,h,margin,bottom,(int)w-margin*2,3,rgba(240,196,50));
+  label(p,w,h,margin+8,top+9,"KILIX BILLIARDS SETTINGS",rgba(255,222,82),2);
+  for(i=0;i<5;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");label(p,w,h,margin+16,start+(int)i*step,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),1);}
+  label(p,w,h,margin+8,bottom-20,"ARROWS CHANGE  ENTER TOGGLE  Z CLOSE",rgba(120,215,174),1);}
 }
 
 static bool screen_point(kr3d_mat4 clip,kr3d_vec3 point,unsigned w,unsigned h,int *x,int *y){

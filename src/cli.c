@@ -8,7 +8,7 @@
 static bool parse_u64(const char *text, uint64_t *value) {
     char *end = NULL;
     uintmax_t parsed;
-    if (text == NULL || *text == '\0' || *text == '-') return false;
+    if (text == NULL || *text == '\0' || *text == '-' || *text == '+') return false;
     errno = 0;
     parsed = strtoumax(text, &end, 10);
     if (errno != 0 || end == text || *end != '\0' || parsed > UINT64_MAX)
@@ -25,7 +25,7 @@ static bool parse_u32(const char *text, uint32_t *value) {
     return true;
 }
 
-bool kb_parse_options(int argc, char **argv, kb_options *options) {
+static bool parse_options(int argc, char **argv, kb_options *options) {
     int i;
     if (options == NULL || argv == NULL || argc < 1) return false;
     *options = (kb_options){.mode = KB_RUN_INTERACTIVE,
@@ -66,4 +66,11 @@ bool kb_parse_options(int argc, char **argv, kb_options *options) {
     if(argc==3&&strcmp(argv[1],"--verify-replay")==0&&argv[2][0]){options->mode=KB_RUN_VERIFY_REPLAY;options->input_path=argv[2];return true;}
     if(argc==2&&strcmp(argv[1],"--asset-check")==0){options->mode=KB_RUN_ASSET_CHECK;return true;}
     return false;
+}
+
+bool kb_parse_options(int argc, char **argv, kb_options *options) {
+    kb_options parsed;
+    if (options == NULL || !parse_options(argc, argv, &parsed)) return false;
+    *options = parsed;
+    return true;
 }
