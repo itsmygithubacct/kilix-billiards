@@ -151,7 +151,7 @@ static void test_replay(void) {
     kb_replay r={0}, decoded; r.header.compatibility_id=1;r.header.physics_hash=2;r.header.rules_hash=3;r.header.table_hash=4;r.header.rack_seed=42;
     kb_replay_record rec={0};rec.command.power=1;rec.pre_hash=h;rec.post_hash=h+1;rec.resolution.winner=UINT8_MAX;
     assert(kb_replay_append(&r,&rec)); uint8_t bytes[256];size_t n=0;
-    assert(kb_replay_encode(&r,bytes,sizeof(bytes),&n));assert(n==KB_REPLAY_HEADER_SIZE+41);
+    assert(kb_replay_encode(&r,bytes,sizeof(bytes),&n));assert(n==KB_REPLAY_HEADER_SIZE+KB_REPLAY_RECORD_SIZE);
     assert(kb_replay_decode(bytes,n,&decoded));assert(decoded.count==1);assert(decoded.header.rack_seed==42);assert(decoded.records[0].pre_hash==h);
     assert(!kb_replay_decode(bytes,n-1,&decoded));bytes[n-1]=1;assert(!kb_replay_decode(bytes,n,&decoded));
 }

@@ -16,6 +16,17 @@ bool kb_game_apply_called_shot(kb_physics_world *world, kb_match *match,
 bool kb_game_forward_events(kb_physics_world *world, kb_match *match);
 bool kb_game_simulate_until_sleep(kb_physics_world *world, kb_match *match,
                                   uint32_t max_ticks);
+uint64_t kb_game_authority_hash(const kb_physics_world *world,
+                                const kb_match *match);
+void kb_game_replay_init(kb_replay *replay, uint64_t rack_seed);
+bool kb_game_replay_record_shot(kb_replay *replay, kb_physics_world *world,
+                                kb_match *match,
+                                const kb_shot_command_v1 *command,
+                                uint8_t called_pocket, uint32_t max_ticks);
+bool kb_game_replay_verify(const kb_replay *replay,
+                           kb_physics_world *final_world,
+                           kb_match *final_match, uint32_t max_ticks,
+                           uint32_t *failed_record);
 int kb_terminal_run(bool practice);
 
 #endif

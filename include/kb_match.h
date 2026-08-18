@@ -9,6 +9,7 @@
 #define KB_MAX_JOURNAL_EVENTS 192u
 #define KB_MAX_REPLAY_SHOTS 256u
 #define KB_REPLAY_HEADER_SIZE 56u
+#define KB_REPLAY_RECORD_SIZE 58u
 
 typedef enum kb_match_phase {
     KB_PHASE_TITLE, KB_PHASE_MODE_SELECT, KB_PHASE_RACKED, KB_PHASE_BREAK_AIM,
@@ -93,6 +94,10 @@ typedef struct kb_replay_header {
 
 typedef struct kb_replay_record {
     kb_shot_command_v1 command;
+    uint8_t called_pocket;
+    bool has_cue_placement;
+    double cue_x;
+    double cue_y;
     uint64_t pre_hash;
     uint64_t post_hash;
     kb_shot_resolution resolution;
