@@ -8,7 +8,7 @@
 
 kb_ui_command kb_ui_command_from_key(uint32_t key)
 {switch(key){case 27:return KB_UI_COMMAND_QUIT;case 'p':case 'P':return KB_UI_COMMAND_TOGGLE_PAUSE;
- case 'h':case 'H':return KB_UI_COMMAND_TOGGLE_HELP;default:return KB_UI_COMMAND_NONE;}}
+ case 'h':case 'H':return KB_UI_COMMAND_TOGGLE_HELP;case 'z':case 'Z':return KB_UI_COMMAND_TOGGLE_SETTINGS;default:return KB_UI_COMMAND_NONE;}}
 double kb_ui_aim_step(bool left){return left?0.01:-0.01;}
 
 static uint32_t color(unsigned r,unsigned g,unsigned b)
@@ -67,14 +67,29 @@ bool kb_ui_hud_rgba(const kb_ui_hud_model*m,uint32_t*p,uint32_t w,uint32_t h)
 bool kb_ui_help_rgba(uint32_t*p,uint32_t w,uint32_t h)
 {static const char*lines[]={"A D OR LEFT RIGHT   AIM","UP DOWN             POWER","SPACE OR ENTER      SHOOT",
  "I J K L             SPIN","LEFT RIGHT BRACKET  CALL POCKET","C V                 ORBIT CAMERA",
+ "LEFT DRAG            POINT CUE","RIGHT DRAG / WHEEL  ORBIT / ZOOM",
  "W S                 CAMERA HEIGHT","TAB OR O            OVERHEAD VIEW","G                   AIM GUIDE",
  "X                   REDUCED MOTION",
- "M                   MUTE","ARROWS ENTER        BALL IN HAND","P                   PAUSE","H                   CLOSE HELP",
+ "Z                   SETTINGS","ARROWS ENTER        BALL IN HAND","P                   PAUSE","H                   CLOSE HELP",
  "ESC                 QUIT","Q                   UNUSED"};uint32_t x,y;unsigned i;if(!p||w<320||h<320)return false;
  for(y=0;y<h;++y)for(x=0;x<w;++x)p[(size_t)y*w+x]=color(8,12,18);
  for(x=14;x+14<w;++x){p[14u*w+x]=color(230,190,54);p[(size_t)(h-15u)*w+x]=color(230,190,54);}
  for(y=14;y+14<h;++y){p[(size_t)y*w+14u]=color(230,190,54);p[(size_t)y*w+w-15u]=color(230,190,54);}
  text(p,w,h,42,31,"KILIX BILLIARDS  HELP",color(255,222,82),2);
  text(p,w,h,42,67,"GAMEPLAY IS PAUSED",color(120,215,174),2);
- for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)text(p,w,h,42,103+(int)i*24,lines[i],color(238,240,230),1);
+ for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)text(p,w,h,42,103+(int)i*21,lines[i],color(238,240,230),1);
  return true;}
+
+bool kb_ui_settings_adjust(kb_settings*s,unsigned row,int direction)
+{if(!s||row>4||direction==0)return false;switch(row){
+ case 0:s->master_volume=(uint8_t)(direction>0?(s->master_volume<95?s->master_volume+5:100):(s->master_volume>5?s->master_volume-5:0));break;
+ case 1:s->effects_volume=(uint8_t)(direction>0?(s->effects_volume<95?s->effects_volume+5:100):(s->effects_volume>5?s->effects_volume-5:0));break;
+ case 2:s->muted=!s->muted;break;case 3:s->show_aim_guide=!s->show_aim_guide;break;
+ case 4:s->reduced_motion=!s->reduced_motion;break;default:return false;}return true;}
+
+bool kb_ui_settings_rgba(const kb_settings*s,unsigned selected,uint32_t*p,uint32_t w,uint32_t h)
+{char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;uint32_t x,y;if(!s||!p||selected>4||w<320||h<300)return false;
+ for(y=0;y<h;++y)for(x=0;x<w;++x)p[(size_t)y*w+x]=color(8,12,18);
+ text(p,w,h,42,30,"KILIX BILLIARDS SETTINGS",color(255,222,82),2);
+ for(i=0;i<5;++i){const char*value="";if(i==0)snprintf(line,sizeof line,"%s   %u",names[i],s->master_volume);else if(i==1)snprintf(line,sizeof line,"%s   %u",names[i],s->effects_volume);else if(i==2)value=s->muted?"ON":"OFF";else if(i==3)value=s->show_aim_guide?"ON":"OFF";else if(i==4)value=s->reduced_motion?"ON":"OFF";if(i>=2)snprintf(line,sizeof line,"%s   %s",names[i],value);text(p,w,h,55,88+(int)i*38,line,i==selected?color(255,222,82):color(235,238,228),1);}
+ text(p,w,h,42,330,"UP DOWN SELECT   LEFT RIGHT CHANGE",color(120,215,174),1);text(p,w,h,42,352,"ENTER TOGGLE   Z CLOSE",color(185,190,185),1);return true;}

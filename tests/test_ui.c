@@ -13,12 +13,14 @@ int main(void)
  assert(kb_ui_command_from_key('P')==KB_UI_COMMAND_TOGGLE_PAUSE);
  assert(kb_ui_command_from_key('h')==KB_UI_COMMAND_TOGGLE_HELP);
  assert(kb_ui_command_from_key('H')==KB_UI_COMMAND_TOGGLE_HELP);
+ assert(kb_ui_command_from_key('Z')==KB_UI_COMMAND_TOGGLE_SETTINGS);
  assert(kb_ui_command_from_key('q')==KB_UI_COMMAND_NONE);
  assert(kb_ui_command_from_key('Q')==KB_UI_COMMAND_NONE);
  assert(kb_ui_aim_step(true)>=.01&&kb_ui_aim_step(false)<=-.01);
  assert(p);assert(kb_ui_help_rgba(p,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT));first=p[0];
  for(i=1;i<n;++i)if(p[i]!=first){changed=true;break;}
  assert(changed);
+ {kb_settings settings;uint64_t before,after;kb_settings_default(&settings);assert(kb_ui_settings_rgba(&settings,0,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT));before=image_hash(p,(size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT);assert(kb_ui_settings_adjust(&settings,0,-1));assert(settings.master_volume<100);assert(kb_ui_settings_adjust(&settings,4,1)&&settings.reduced_motion);assert(kb_ui_settings_rgba(&settings,4,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT));after=image_hash(p,(size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT);assert(before!=after);}
  assert(!kb_ui_help_rgba(NULL,KB_UI_HELP_WIDTH,KB_UI_HELP_HEIGHT));assert(!kb_ui_help_rgba(p,100,100));free(p);
  {size_t hn=(size_t)KB_UI_HUD_WIDTH*KB_UI_HUD_HEIGHT;uint32_t*hudp=malloc(hn*sizeof(*hudp));kb_match match;kb_ui_hud_model model;
   uint64_t open_hash,groups_hash,foul_hash,pause_hash,win_hash,practice_hash;assert(hudp);kb_match_init(&match,7);

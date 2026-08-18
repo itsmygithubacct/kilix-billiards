@@ -4,11 +4,14 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "kb_match.h"
+#include "kb_persist.h"
 
 #define KB_UI_HELP_WIDTH 512u
 #define KB_UI_HELP_HEIGHT 512u
 #define KB_UI_HUD_WIDTH 512u
 #define KB_UI_HUD_HEIGHT 128u
+#define KB_UI_SETTINGS_WIDTH 512u
+#define KB_UI_SETTINGS_HEIGHT 384u
 
 typedef struct kb_ui_hud_model {
     uint8_t current_player;
@@ -32,7 +35,8 @@ typedef enum kb_ui_command {
     KB_UI_COMMAND_NONE=0,
     KB_UI_COMMAND_QUIT,
     KB_UI_COMMAND_TOGGLE_PAUSE,
-    KB_UI_COMMAND_TOGGLE_HELP
+    KB_UI_COMMAND_TOGGLE_HELP,
+    KB_UI_COMMAND_TOGGLE_SETTINGS
 } kb_ui_command;
 
 kb_ui_command kb_ui_command_from_key(uint32_t key);
@@ -40,5 +44,8 @@ double kb_ui_aim_step(bool left);
 
 /* Backend-neutral, opaque RGBA help card used by the native GL backend. */
 bool kb_ui_help_rgba(uint32_t *pixels,uint32_t width,uint32_t height);
+bool kb_ui_settings_rgba(const kb_settings *settings,unsigned selected,
+                         uint32_t *pixels,uint32_t width,uint32_t height);
+bool kb_ui_settings_adjust(kb_settings *settings,unsigned selected,int direction);
 
 #endif

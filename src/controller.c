@@ -1,9 +1,10 @@
 #include "kb_controller.h"
+#include "kb_ui.h"
 
 #include <math.h>
 
 static bool accepts_shot(const kb_controller *controller, const kb_match *match) {
-    return controller && match && !controller->help &&
+    return controller && match && !controller->help && !controller->settings &&
            (match->phase == KB_PHASE_BREAK_AIM || match->phase == KB_PHASE_AIM);
 }
 
@@ -24,13 +25,32 @@ void kb_controller_focus_lost(kb_controller *controller, kb_match *match) {
 bool kb_controller_toggle_help(kb_controller *controller) {
     if (!controller) return false;
     controller->help = !controller->help;
+    controller->settings = false;
     controller->charging = false;
     return controller->help;
 }
 
+bool kb_controller_toggle_settings(kb_controller *controller) {
+    if (!controller) return false;
+    controller->settings = !controller->settings;
+    controller->help = false;
+    controller->charging = false;
+    return controller->settings;
+}
+
+bool kb_controller_settings_input(kb_controller*c,kb_settings*s,int vertical,int horizontal,bool activate)
+{
+    if (!c || !s || !c->settings) return false;
+    if (vertical < 0) c->setting_row = (c->setting_row + 4u) % 5u;
+    else if (vertical > 0) c->setting_row = (c->setting_row + 1u) % 5u;
+    if (horizontal || activate)
+        return kb_ui_settings_adjust(s,c->setting_row,horizontal ? horizontal : 1);
+    return false;
+}
+
 bool kb_controller_toggle_pause(kb_controller *controller, kb_match *match) {
     bool changed;
-    if (!controller || !match || controller->help) return false;
+    if (!controller || !match || controller->help || controller->settings) return false;
     if (match->phase == KB_PHASE_PAUSED) changed = kb_match_resume(match);
     else changed = kb_match_pause(match);
     if (changed) controller->charging = false;

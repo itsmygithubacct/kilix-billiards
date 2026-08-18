@@ -7,6 +7,7 @@
 #include "kb_controller.h"
 #include "kb_paths.h"
 #include "kb_persist.h"
+#include "kb_pointer.h"
 #include "kb_ui.h"
 #include "kb_table.h"
 #include "kilix_game_audio.h"
@@ -28,9 +29,9 @@ static const kilix_game_audio_cue_spec gpu_audio_cues[]={{KB_AUDIO_CUE_BREAK,0u,
 
 typedef struct gpu_scene {
     kr3d_gl_device*d;kr3d_mesh_handle cube,sphere,quad;
-    kr3d_texture_handle ball_texture[KB_MAX_BALLS],help_texture,hud_texture;
-    kr3d_material_handle cloth,wood,pocket,guide,cue,shadow,balls[KB_MAX_BALLS],help,hud;
-    kb_ui_hud_model hud_model;bool hud_ready;
+    kr3d_texture_handle ball_texture[KB_MAX_BALLS],help_texture,hud_texture,settings_texture;
+    kr3d_material_handle cloth,wood,pocket,guide,cue,shadow,balls[KB_MAX_BALLS],help,hud,settings,cursor_dark,cursor_light,pivot,drag;
+    kb_ui_hud_model hud_model;bool hud_ready;kb_settings settings_model;unsigned setting_row;bool settings_ready;
 } gpu_scene;
 
 static const kb_camera *active_camera;
@@ -59,7 +60,9 @@ static bool scene_init(gpu_scene*s,unsigned w,unsigned h)
 {uint32_t pixels[64u*32u],*help_pixels=NULL;(void)w;(void)h;kr3d_device_desc d={sizeof d,4,20,32,8192,8192};
  kr3d_gl_options o={sizeof o,false,false};kr3d_error e;unsigned i;if(!kr3d_gl_device_create(&d,&o,&s->d,&e)||!cube(s)||!sphere(s)||!quad(s)||
  !material(s,rgba(20,94,62),&s->cloth)||!material(s,rgba(103,54,30),&s->wood)||!material(s,rgba(7,7,10),&s->pocket)||
- !material(s,rgba(240,225,137),&s->guide)||!material(s,rgba(188,139,73),&s->cue)||!material(s,rgba(8,25,18),&s->shadow))return false;
+ !material(s,rgba(240,225,137),&s->guide)||!material(s,rgba(188,139,73),&s->cue)||!material(s,rgba(8,25,18),&s->shadow)||
+ !material(s,rgba(5,7,9),&s->cursor_dark)||!material(s,rgba(245,248,242),&s->cursor_light)||
+ !material(s,rgba(245,192,45),&s->pivot)||!material(s,rgba(35,220,225),&s->drag))return false;
  for(i=0;i<KB_MAX_BALLS;++i){kr3d_texture_desc texture={sizeof texture,64,32,pixels,KR3D_FILTER_BILINEAR,KR3D_ADDRESS_REPEAT,KR3D_ADDRESS_CLAMP};
   if(!kb_ball_texture_generate((uint8_t)i,pixels,64,32)||!kr3d_gl_texture_create(s->d,&texture,&s->ball_texture[i],&e)||!textured_material(s,s->ball_texture[i],&s->balls[i]))return false;}
  help_pixels=malloc((size_t)KB_UI_HELP_WIDTH*KB_UI_HELP_HEIGHT*sizeof(*help_pixels));if(!help_pixels)return false;
@@ -74,6 +77,11 @@ static bool refresh_hud(gpu_scene*s,const kb_ui_hud_model*model)
  {kr3d_texture_desc texture={sizeof texture,KB_UI_HUD_WIDTH,KB_UI_HUD_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};
   bool ok=kr3d_gl_texture_create(s->d,&texture,&s->hud_texture,&e)&&textured_material(s,s->hud_texture,&s->hud);free(p);if(!ok)return false;}
  s->hud_model=*model;s->hud_ready=true;return true;}
+static bool refresh_settings(gpu_scene*s,const kb_settings*settings,unsigned selected)
+{uint32_t*p;kr3d_error e;bool ok;if(s->settings_ready&&s->setting_row==selected&&memcmp(&s->settings_model,settings,sizeof(*settings))==0)return true;p=malloc((size_t)KB_UI_SETTINGS_WIDTH*KB_UI_SETTINGS_HEIGHT*sizeof(*p));if(!p)return false;
+ ok=kb_ui_settings_rgba(settings,selected,p,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT);if(s->settings_ready){kr3d_gl_material_destroy(s->d,s->settings);kr3d_gl_texture_destroy(s->d,s->settings_texture);s->settings=0;s->settings_ready=false;}
+ if(ok){kr3d_texture_desc texture={sizeof texture,KB_UI_SETTINGS_WIDTH,KB_UI_SETTINGS_HEIGHT,p,KR3D_FILTER_NEAREST,KR3D_ADDRESS_CLAMP,KR3D_ADDRESS_CLAMP};ok=kr3d_gl_texture_create(s->d,&texture,&s->settings_texture,&e)&&textured_material(s,s->settings_texture,&s->settings);}
+ free(p);if(ok){s->settings_model=*settings;s->setting_row=selected;s->settings_ready=true;}return ok;}
 static void scene_destroy(gpu_scene*s){kr3d_gl_device_destroy(s->d);memset(s,0,sizeof*s);}
 static bool scaled(gpu_scene*s,kr3d_mesh_handle mesh,kr3d_material_handle mat,float x,float y,float z,float sx,float sy,float sz)
 {kr3d_draw_desc d={sizeof d,mesh,mat,kr3d_mat4_mul(kr3d_mat4_translate((kr3d_vec3){x,y,z}),kr3d_mat4_scale((kr3d_vec3){sx,sy,sz}))};kr3d_error e;return kr3d_gl_draw(s->d,&d,&e);}
@@ -97,18 +105,39 @@ static bool overlay(gpu_scene*s,kr3d_material_handle material,float sx,float sy,
  model.m[8]=-forward.x;model.m[9]=-forward.y;model.m[10]=-forward.z;
  model.m[12]=pos.x;model.m[13]=pos.y;model.m[14]=pos.z;model.m[15]=1;
  d=(kr3d_draw_desc){sizeof d,s->quad,material,model};return kr3d_gl_draw(s->d,&d,&e);}
-static bool scene_draw(gpu_scene*s,const kb_physics_world*w,unsigned width,unsigned height,double aim,bool overhead,bool aiming,uint8_t called,bool show_guide,const kb_ui_hud_model*h,bool help)
+static bool screen_rect(gpu_scene*s,kr3d_material_handle material,float nx,float ny,float half_w,float half_h,float aspect,float distance)
+{kr3d_vec3 eye,target,forward,right,up,pos;kr3d_mat4 model={{0}};kr3d_draw_desc d;kr3d_error e;float half_y=tanf(.78f*.5f)*distance,half_x=half_y*aspect;if(!active_camera)return false;
+ eye=(kr3d_vec3){(float)active_camera->position[0],(float)active_camera->position[1],(float)active_camera->position[2]};target=(kr3d_vec3){(float)active_camera->target[0],(float)active_camera->target[1],(float)active_camera->target[2]};
+ if(!kr3d_vec3_normalize(kr3d_vec3_sub(target,eye),&forward)||!kr3d_vec3_normalize(kr3d_vec3_cross(forward,(kr3d_vec3){0,0,1}),&right)||!kr3d_vec3_normalize(kr3d_vec3_cross(right,forward),&up))return false;
+ pos=kr3d_vec3_add(kr3d_vec3_add(kr3d_vec3_add(eye,kr3d_vec3_scale(forward,distance)),kr3d_vec3_scale(right,(nx*2-1)*half_x)),kr3d_vec3_scale(up,(1-ny*2)*half_y));
+ model.m[0]=right.x*half_w*2*half_x;model.m[1]=right.y*half_w*2*half_x;model.m[2]=right.z*half_w*2*half_x;
+ model.m[4]=up.x*half_h*2*half_y;model.m[5]=up.y*half_h*2*half_y;model.m[6]=up.z*half_h*2*half_y;model.m[8]=-forward.x;model.m[9]=-forward.y;model.m[10]=-forward.z;model.m[12]=pos.x;model.m[13]=pos.y;model.m[14]=pos.z;model.m[15]=1;
+ d=(kr3d_draw_desc){sizeof d,s->quad,material,model};return kr3d_gl_draw(s->d,&d,&e);}
+static bool screen_line(gpu_scene*s,kr3d_material_handle material,float x0,float y0,float x1,float y1,float aspect,float distance)
+{kr3d_vec3 eye,target,forward,right,up,p0,p1,half,perp,pos;kr3d_mat4 model={{0}};kr3d_draw_desc draw;kr3d_error e;float half_y=tanf(.78f*.5f)*distance,half_x=half_y*aspect;if(!active_camera)return false;
+ eye=(kr3d_vec3){(float)active_camera->position[0],(float)active_camera->position[1],(float)active_camera->position[2]};target=(kr3d_vec3){(float)active_camera->target[0],(float)active_camera->target[1],(float)active_camera->target[2]};if(!kr3d_vec3_normalize(kr3d_vec3_sub(target,eye),&forward)||!kr3d_vec3_normalize(kr3d_vec3_cross(forward,(kr3d_vec3){0,0,1}),&right)||!kr3d_vec3_normalize(kr3d_vec3_cross(right,forward),&up))return false;
+ p0=kr3d_vec3_add(kr3d_vec3_add(kr3d_vec3_add(eye,kr3d_vec3_scale(forward,distance)),kr3d_vec3_scale(right,(x0*2-1)*half_x)),kr3d_vec3_scale(up,(1-y0*2)*half_y));p1=kr3d_vec3_add(kr3d_vec3_add(kr3d_vec3_add(eye,kr3d_vec3_scale(forward,distance)),kr3d_vec3_scale(right,(x1*2-1)*half_x)),kr3d_vec3_scale(up,(1-y1*2)*half_y));half=kr3d_vec3_scale(kr3d_vec3_sub(p1,p0),.5f);if(!kr3d_vec3_normalize(kr3d_vec3_cross(forward,half),&perp))return true;pos=kr3d_vec3_scale(kr3d_vec3_add(p0,p1),.5f);
+ model.m[0]=half.x;model.m[1]=half.y;model.m[2]=half.z;model.m[4]=perp.x*half_y*.005f;model.m[5]=perp.y*half_y*.005f;model.m[6]=perp.z*half_y*.005f;model.m[8]=-forward.x;model.m[9]=-forward.y;model.m[10]=-forward.z;model.m[12]=pos.x;model.m[13]=pos.y;model.m[14]=pos.z;model.m[15]=1;draw=(kr3d_draw_desc){sizeof draw,s->quad,material,model};return kr3d_gl_draw(s->d,&draw,&e);}
+static bool pointer_feedback_gl(gpu_scene*s,const kb_pointer*p,unsigned width,unsigned height)
+{float aspect=(float)width/(float)height,nx,ny;if(!p||!p->visible||!width||!height)return true;nx=(float)(p->x/(double)width);ny=(float)(p->y/(double)height);if(nx<0)nx=0;if(nx>1)nx=1;if(ny<0)ny=0;if(ny>1)ny=1;
+ if(p->left_down){float x=(float)(p->left_origin_x/(double)width),y=(float)(p->left_origin_y/(double)height);if(!screen_rect(s,s->pivot,x,y,.018f,.0025f,aspect,.58f)||!screen_rect(s,s->pivot,x,y,.0025f,.024f,aspect,.579f))return false;}
+ if(p->right_down){float x=(float)(p->right_origin_x/(double)width),y=(float)(p->right_origin_y/(double)height);if(!screen_line(s,s->drag,x,y,nx,ny,aspect,.57f)||!screen_rect(s,s->drag,x,y,.018f,.0025f,aspect,.569f)||!screen_rect(s,s->drag,x,y,.0025f,.024f,aspect,.568f))return false;}
+ return screen_rect(s,s->cursor_dark,nx,ny,.012f,.016f,aspect,.55f)&&screen_rect(s,s->cursor_light,nx,ny,.006f,.010f,aspect,.549f);}
+static bool scene_draw(gpu_scene*s,const kb_physics_world*w,unsigned width,unsigned height,double aim,bool overhead,bool aiming,uint8_t called,bool show_guide,const kb_ui_hud_model*h,bool help,const kb_settings*settings,unsigned setting_row,bool settings_open,const kb_pointer*pointer)
 {kr3d_mat4 view,proj;kr3d_vec3 eye=overhead?(kr3d_vec3){0,-.01f,3.25f}:(kr3d_vec3){1.65f,-2.15f,1.65f};if(!kr3d_mat4_look_at(eye,(kr3d_vec3){0,0,0},(kr3d_vec3){0,0,1},&view)||!kr3d_mat4_perspective(.78f,(float)width/(float)height,.05f,20,&proj))return false;kr3d_frame_desc f={sizeof f,width,height,NULL,NULL,rgba(11,12,18),view,proj,{-0.35f,-0.55f,-1},.42f,.78f};kr3d_error e;if(!kr3d_gl_frame_begin(s->d,&f,&e))return false;if(!scaled(s,s->cube,s->wood,0,0,-.07f,.82f,1.46f,.09f)||!scaled(s,s->cube,s->cloth,0,0,0,.635f,1.27f,.012f)||!scaled(s,s->cube,s->wood,-.70f,0,.06f,.06f,1.40f,.08f)||!scaled(s,s->cube,s->wood,.70f,0,.06f,.06f,1.40f,.08f)||!scaled(s,s->cube,s->wood,0,-1.34f,.06f,.70f,.05f,.08f)||!scaled(s,s->cube,s->wood,0,1.34f,.06f,.70f,.05f,.08f))return false;unsigned i;for(i=0;i<KB_POCKET_COUNT;++i){double pocket_x,pocket_y;if(!kb_table_pocket_center((uint8_t)i,w->profile.table_half_width,w->profile.table_half_length,&pocket_x,&pocket_y)||!scaled(s,s->sphere,i==called?s->guide:s->pocket,(float)pocket_x,(float)pocket_y,-.025f,.085f,.085f,.035f))return false;}
  for(i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active&&!w->balls[i].pocketed)if(!scaled(s,s->sphere,s->shadow,(float)w->balls[i].position.x+.012f,(float)w->balls[i].position.y+.018f,.017f,.036f,.028f,.003f))return false;
  for(i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active&&!w->balls[i].pocketed){float r=(float)w->profile.ball_radius;kr3d_quat q={(float)w->balls[i].orientation.x,(float)w->balls[i].orientation.y,(float)w->balls[i].orientation.z,(float)w->balls[i].orientation.w};if(!posed(s,s->sphere,s->balls[i],(kr3d_vec3){(float)w->balls[i].position.x,(float)w->balls[i].position.y,(float)w->balls[i].position.z},q,r))return false;}
  if(aiming&&w->balls[0].active&&!w->balls[0].pocketed){float a=(float)(aim*2*PI_F),x=(float)w->balls[0].position.x,y=(float)w->balls[0].position.y,dx=cosf(a),dy=sinf(a);if((show_guide&&!rotated(s,s->cube,s->guide,x+dx*.50f,y+dy*.50f,.030f,.48f,.003f,.003f,a))||!rotated(s,s->cube,s->cue,x-dx*.70f,y-dy*.70f,.075f,.62f,.010f,.010f,a)||!rotated(s,s->cube,s->pocket,x-dx*.075f,y-dy*.075f,.075f,.018f,.012f,.012f,a))return false;}
  if(help){if(!overlay(s,s->help,.45f,.45f,0))return false;}
+ else if(settings_open){if(!refresh_settings(s,settings,setting_row)||!overlay(s,s->settings,.45f,.38f,0))return false;}
  else if((!refresh_hud(s,h))||!overlay(s,s->hud,.46f,.115f,.20f))return false;
+ if(!pointer_feedback_gl(s,pointer,width,height))return false;
  {kr3d_frame_result result={.struct_size=sizeof result};return kr3d_gl_frame_end(s->d,&result,&e);}}
 static uint64_t now_ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t)!=0)return 0;return(uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static kb_ui_command gpu_ui_command(kb_gpu_key key)
 {if(key==KB_GPU_KEY_ESCAPE)return kb_ui_command_from_key(27);if(key==KB_GPU_KEY_P)return kb_ui_command_from_key('P');
  if(key==KB_GPU_KEY_H)return kb_ui_command_from_key('H');
+ if(key==KB_GPU_KEY_Z)return kb_ui_command_from_key('Z');
  if(key==KB_GPU_KEY_Q)return kb_ui_command_from_key('Q');
  return KB_UI_COMMAND_NONE;}
 
@@ -126,6 +155,7 @@ int kb_gpu_run(bool practice)
 {kb_gpu_window*window=NULL;gpu_scene scene={0};kb_physics_world world;kb_match match;char error[128];
  double aim=.25,power=.25,spin_x=0,spin_y=0;bool shot=false,overhead=false,placing=false,show_guide=true;
  kb_controller controller;
+ kb_pointer pointer;
  kb_camera camera;
  uint8_t called=0,save_bytes[KB_MATCH_SAVE_MAX_SIZE];kb_vec3 candidate={0};uint64_t previous,accum=0;int status=1;
  kb_settings settings;kilixstate_store settings_store={0},match_store={0};bool settings_store_ready=false,match_store_ready=false,save_blocked=false;
@@ -133,6 +163,7 @@ int kb_gpu_run(bool practice)
  if(!kb_gpu_window_create(960,600,"Kilix Billiards",&window,error,sizeof error)){fprintf(stderr,"GPU backend unavailable: %s\n",error);return 2;}
  if(!scene_init(&scene,kb_gpu_window_width(window),kb_gpu_window_height(window))||!kb_game_begin(&world,&match,UINT64_C(1337)))goto done;
  kb_controller_init(&controller);
+ kb_pointer_init(&pointer);
  kb_camera_init(&camera);camera.target[0]=0;camera.target[1]=0;camera.target[2]=0;
  camera.distance=3.18;camera.yaw=2.225;camera.pitch=.546;kb_camera_update(&camera,0);
  active_camera=&camera;
@@ -148,14 +179,19 @@ int kb_gpu_run(bool practice)
   options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";
   options.cues=gpu_audio_cues;options.cue_spec_count=sizeof gpu_audio_cues/sizeof gpu_audio_cues[0];options.require_mixer=false;
   audio_ready=kilix_game_audio_init(&audio,&options,error,sizeof error);}
+ if(audio_ready){kilix_game_audio_set_bus(&audio,KILIX_GAME_AUDIO_BUS_MASTER,settings.muted?0.0f:(float)settings.master_volume/100.0f);kilix_game_audio_set_bus(&audio,KILIX_GAME_AUDIO_BUS_SFX,(float)settings.effects_volume/100.0f);}
  previous=now_ns();while(!kb_gpu_window_should_close(window)){kb_gpu_event ev;if(!kb_gpu_window_dispatch(window,1))goto done;
   while(kb_gpu_window_next_event(window,&ev)){kb_ui_command ui_command;
-   if(ev.kind==KB_GPU_EVENT_FOCUS){if(!ev.focused)kb_controller_focus_lost(&controller,&match);continue;}
-   if(ev.kind==KB_GPU_EVENT_OVERFLOW){kb_controller_focus_lost(&controller,&match);continue;}
+   if(ev.kind==KB_GPU_EVENT_FOCUS){if(!ev.focused){kb_controller_focus_lost(&controller,&match);kb_pointer_focus_lost(&pointer);}continue;}
+   if(ev.kind==KB_GPU_EVENT_OVERFLOW){kb_controller_focus_lost(&controller,&match);kb_pointer_focus_lost(&pointer);continue;}
+   if(ev.kind==KB_GPU_EVENT_POINTER_LEAVE){pointer.visible=false;kb_pointer_focus_lost(&pointer);continue;}
+   if(ev.kind==KB_GPU_EVENT_POINTER_ENTER||ev.kind==KB_GPU_EVENT_POINTER_MOTION||ev.kind==KB_GPU_EVENT_POINTER_BUTTON||ev.kind==KB_GPU_EVENT_POINTER_AXIS){bool interactive=!controller.help&&!controller.settings&&!shot&&!placing&&match.phase!=KB_PHASE_PAUSED;double width=(double)kb_gpu_window_width(window),height=(double)kb_gpu_window_height(window);if(ev.kind!=KB_GPU_EVENT_POINTER_AXIS){pointer.x=ev.surface_x;pointer.y=ev.surface_y;pointer.visible=true;}if(!interactive){kb_pointer_focus_lost(&pointer);continue;}if(ev.kind==KB_GPU_EVENT_POINTER_MOTION||ev.kind==KB_GPU_EVENT_POINTER_ENTER)(void)kb_pointer_move(&pointer,&camera,ev.surface_x,ev.surface_y,width,height,0,&world.balls[0],&aim);else if(ev.kind==KB_GPU_EVENT_POINTER_BUTTON){unsigned button=ev.button==KB_GPU_POINTER_BUTTON_LEFT?1u:ev.button==KB_GPU_POINTER_BUTTON_RIGHT?3u:0u;if(button)(void)kb_pointer_button(&pointer,&camera,button,ev.pressed,width,height,0,&world.balls[0],&aim);}else if(ev.kind==KB_GPU_EVENT_POINTER_AXIS){int wheel=ev.axis_y120?(ev.axis_y120/120):(ev.axis_y>0?1:ev.axis_y<0?-1:0);kb_pointer_wheel(&pointer,&camera,wheel);}continue;}
    if(ev.kind!=KB_GPU_EVENT_KEY)continue;
    if(!ev.pressed){if(ev.key==KB_GPU_KEY_SPACE&&kb_controller_space(&controller,&match,false)==KB_CONTROLLER_FIRE){kb_shot_command_v1 cmd;if(kb_shot_from_ui(aim,power,spin_x,spin_y,0,12000,&cmd)&&kb_game_apply_called_shot(&world,&match,&cmd,called)){shot=true;if(!overhead)kb_camera_set_mode(&camera,KB_CAMERA_MOTION);gpu_play(&audio,audio_ready,match.shot_number==0?KB_AUDIO_CUE_BREAK:KB_AUDIO_CUE_BALL_CONTACT,1);}}continue;}
    ui_command=gpu_ui_command(ev.key);
    if(ui_command==KB_UI_COMMAND_QUIT){status=0;goto done;}
+   if(ui_command==KB_UI_COMMAND_TOGGLE_SETTINGS){(void)kb_controller_toggle_settings(&controller);continue;}
+   if(controller.settings){bool changed=false;if(ev.key==KB_GPU_KEY_UP)changed=kb_controller_settings_input(&controller,&settings,-1,0,false);else if(ev.key==KB_GPU_KEY_DOWN)changed=kb_controller_settings_input(&controller,&settings,1,0,false);else if(ev.key==KB_GPU_KEY_LEFT)changed=kb_controller_settings_input(&controller,&settings,0,-1,false);else if(ev.key==KB_GPU_KEY_RIGHT)changed=kb_controller_settings_input(&controller,&settings,0,1,false);else if(ev.key==KB_GPU_KEY_ENTER)changed=kb_controller_settings_input(&controller,&settings,0,0,true);if(changed){show_guide=settings.show_aim_guide;kb_camera_set_reduced_motion(&camera,settings.reduced_motion);if(audio_ready){kilix_game_audio_set_bus(&audio,KILIX_GAME_AUDIO_BUS_MASTER,settings.muted?0.0f:(float)settings.master_volume/100.0f);kilix_game_audio_set_bus(&audio,KILIX_GAME_AUDIO_BUS_SFX,(float)settings.effects_volume/100.0f);}gpu_save_settings(&settings_store,settings_store_ready,&settings);}continue;}
    if(ui_command==KB_UI_COMMAND_TOGGLE_HELP){(void)kb_controller_toggle_help(&controller);continue;}
    if(controller.help)continue;
    if(ui_command==KB_UI_COMMAND_TOGGLE_PAUSE){(void)kb_controller_toggle_pause(&controller,&match);continue;}
@@ -186,7 +222,7 @@ int kb_gpu_run(bool practice)
    else if(ev.key==KB_GPU_KEY_SPACE)(void)kb_controller_space(&controller,&match,true);
    else if(ev.key==KB_GPU_KEY_ENTER&&kb_controller_enter(&controller,&match)==KB_CONTROLLER_FIRE){kb_shot_command_v1 cmd;if(kb_shot_from_ui(aim,power,spin_x,spin_y,0,12000,&cmd)&&kb_game_apply_called_shot(&world,&match,&cmd,called)){shot=true;if(!overhead)kb_camera_set_mode(&camera,KB_CAMERA_MOTION);gpu_play(&audio,audio_ready,match.shot_number==0?KB_AUDIO_CUE_BREAK:KB_AUDIO_CUE_BALL_CONTACT,1);}}
    else if((practice||match.phase==KB_PHASE_GAME_OVER)&&ev.key==KB_GPU_KEY_R){(void)kb_game_begin(&world,&match,match.rack_seed+1u);placing=false;}}
-  {uint64_t current=now_ns(),elapsed=current-previous;previous=current;if(elapsed>UINT64_C(250000000))elapsed=UINT64_C(250000000);if(match.phase!=KB_PHASE_PAUSED&&!controller.help)accum+=elapsed;}
+  {uint64_t current=now_ns(),elapsed=current-previous;previous=current;if(elapsed>UINT64_C(250000000))elapsed=UINT64_C(250000000);if(match.phase!=KB_PHASE_PAUSED&&!controller.help&&!controller.settings)accum+=elapsed;}
   {unsigned steps=0;while(accum>=UINT64_C(1000000000)/KB_PHYSICS_HZ&&steps++<16u){kb_controller_step(&controller,&match,.004,&power);if(shot&&!kb_physics_step(&world))goto done;if(shot&&!overhead)gpu_track_camera(&camera,&world,1.0/(double)KB_PHYSICS_HZ);
    if(shot){uint32_t event_index;for(event_index=0;event_index<world.event_count;++event_index){const kb_physics_event*event=&world.events[event_index];if(event->kind==KB_EVENT_BALL_BALL)gpu_play(&audio,audio_ready,KB_AUDIO_CUE_BALL_CONTACT,.55f);else if(event->kind==KB_EVENT_CUSHION)gpu_play(&audio,audio_ready,KB_AUDIO_CUE_CUSHION,.45f);else if(event->kind==KB_EVENT_POCKET)gpu_play(&audio,audio_ready,KB_AUDIO_CUE_POCKET,.8f);}if(!kb_game_forward_events(&world,&match))goto done;}
    if(shot&&kb_physics_all_sleeping(&world)){if(!kb_match_finish_shot(&match))goto done;shot=false;power=.25;if(practice){match.current_player=0;match.phase=KB_PHASE_AIM;}
@@ -196,6 +232,6 @@ int kb_gpu_run(bool practice)
     if(!overhead){double target[3]={world.balls[0].position.x,world.balls[0].position.y,world.balls[0].position.z};kb_camera_set_mode(&camera,KB_CAMERA_AIM);kb_camera_set_target(&camera,target);}}
    accum-=UINT64_C(1000000000)/KB_PHYSICS_HZ;}}
   {kb_ui_hud_model hud;if(!kb_ui_hud_from_match(&hud,&match,practice,power,spin_x,spin_y,called,placing,match.phase==KB_PHASE_PAUSED)||
-    !scene_draw(&scene,&world,kb_gpu_window_width(window),kb_gpu_window_height(window),aim,overhead,!shot,called,show_guide,&hud,controller.help)||!kb_gpu_window_swap(window))goto done;}}
+    !scene_draw(&scene,&world,kb_gpu_window_width(window),kb_gpu_window_height(window),aim,overhead,!shot,called,show_guide,&hud,controller.help,&settings,controller.setting_row,controller.settings,&pointer)||!kb_gpu_window_swap(window))goto done;}}
     status=0;
 done:active_camera=NULL;gpu_save_settings(&settings_store,settings_store_ready,&settings);gpu_save_match(&match_store,match_store_ready,save_blocked,practice,&match,&world);if(audio_ready)kilix_game_audio_shutdown(&audio);if(settings_store_ready)kilixstate_store_close(&settings_store);if(match_store_ready)kilixstate_store_close(&match_store);scene_destroy(&scene);kb_gpu_window_destroy(window);return status;}

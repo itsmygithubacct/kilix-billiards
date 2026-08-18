@@ -35,6 +35,8 @@ int main(void) {
     kb_render_state state={0};
     uint64_t normal_hash,called_hash,placing_hash,paused_hash,overhead_hash;
     uint64_t low_power_hash,solid_hash,stripe_hash,eight_hash,help_hash;
+    uint64_t pointer_plain_hash,pointer_hash,aim_pointer_hash,drag_pointer_hash;
+    uint64_t world_authority,match_authority;
 
     assert(storage&&depth_storage);
     pixels=storage+1;depth=depth_storage+1;
@@ -46,6 +48,8 @@ int main(void) {
      kb_physics_ball_set(&world,0,(kb_vec3){0,-.7,profile.ball_radius});
      for(i=1;i<KB_MAX_BALLS;++i)kb_physics_ball_set(&world,(uint8_t)i,
        (kb_vec3){((double)(i%5u)-2.0)*.08,.25+(double)(i/5u)*.08,profile.ball_radius});}
+    world_authority=kb_physics_hash(&world);match_authority=kb_match_hash(&match);
+    assert(world_authority&&match_authority);
     renderer=kb_renderer_create(WIDTH,HEIGHT);
     assert(renderer);
     assert(kb_renderer_create((unsigned)INT_MAX+1u,HEIGHT)==NULL);
@@ -99,6 +103,22 @@ int main(void) {
      /* Motion and orientation changes must not erase ball identity. */
     }
 
+    state.pointer_visible=false;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&pointer_plain_hash);
+    state.pointer_visible=true;state.pointer_x=.72;state.pointer_y=.43;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&pointer_hash);
+    assert(pointer_hash!=pointer_plain_hash); /* Cursor is visible without native compositor help. */
+    state.pointer_aim_active=true;state.pointer_aim_x=.38;state.pointer_aim_y=.56;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&aim_pointer_hash);
+    assert(aim_pointer_hash!=pointer_hash); /* Left-selected table pivot has its own crosshair. */
+    state.pointer_camera_drag=true;state.pointer_drag_origin_x=.58;state.pointer_drag_origin_y=.61;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&drag_pointer_hash);
+    assert(drag_pointer_hash!=aim_pointer_hash); /* Right drag has an unambiguous camera affordance. */
+    state.pointer_x=-2;state.pointer_y=3;state.pointer_aim_x=2;state.pointer_aim_y=-1;
+    state.pointer_drag_origin_x=-4;state.pointer_drag_origin_y=5;
+    assert(kb_renderer_draw(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT)); /* Coordinates clamp at edges. */
+    assert(kb_physics_hash(&world)==world_authority&&kb_match_hash(&match)==match_authority);
+
     assert(storage[0]==color_guard&&storage[count+1u]==color_guard);
     {uint32_t bits=0;memcpy(&bits,&depth_storage[0],sizeof(bits));assert(bits==depth_guard);
      memcpy(&bits,&depth_storage[count+1u],sizeof(bits));assert(bits==depth_guard);}
@@ -108,9 +128,16 @@ int main(void) {
 
     {enum{WIDE_WIDTH=640,WIDE_HEIGHT=360};size_t wide_count=(size_t)WIDE_WIDTH*WIDE_HEIGHT;
      uint32_t*wide_pixels=malloc(wide_count*sizeof(*wide_pixels));float*wide_depth=malloc(wide_count*sizeof(*wide_depth));
-     kb_renderer*wide_renderer=kb_renderer_create(WIDE_WIDTH,WIDE_HEIGHT);assert(wide_pixels&&wide_depth&&wide_renderer);
+     uint64_t wide_plain,wide_pointer;kb_renderer*wide_renderer=kb_renderer_create(WIDE_WIDTH,WIDE_HEIGHT);assert(wide_pixels&&wide_depth&&wide_renderer);
+     state.pointer_visible=false;draw_state(wide_renderer,&world,&state,wide_pixels,wide_depth,WIDE_WIDTH,WIDE_HEIGHT,&wide_plain);
+     state.pointer_visible=true;state.pointer_x=.5;state.pointer_y=.5;state.pointer_aim_x=.25;state.pointer_aim_y=.65;
+     state.pointer_drag_origin_x=.8;state.pointer_drag_origin_y=.25;
+     draw_state(wide_renderer,&world,&state,wide_pixels,wide_depth,WIDE_WIDTH,WIDE_HEIGHT,&wide_pointer);
+     assert(wide_pointer!=wide_plain);
      assert(kb_renderer_draw(wide_renderer,&world,&state,wide_pixels,wide_depth,WIDE_WIDTH,WIDE_HEIGHT));
      kb_renderer_destroy(wide_renderer);free(wide_depth);free(wide_pixels);}
+
+    assert(kb_physics_hash(&world)==world_authority&&kb_match_hash(&match)==match_authority);
 
     kb_renderer_destroy(renderer);free(depth_storage);free(storage);
     return 0;

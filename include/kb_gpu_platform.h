@@ -15,19 +15,33 @@ typedef enum kb_gpu_key {
     KB_GPU_KEY_K, KB_GPU_KEY_L, KB_GPU_KEY_O, KB_GPU_KEY_Q, KB_GPU_KEY_R,
     KB_GPU_KEY_P, KB_GPU_KEY_LEFT_BRACKET, KB_GPU_KEY_RIGHT_BRACKET,
     KB_GPU_KEY_TAB, KB_GPU_KEY_C, KB_GPU_KEY_V, KB_GPU_KEY_W, KB_GPU_KEY_S,
-    KB_GPU_KEY_X
+    KB_GPU_KEY_X, KB_GPU_KEY_Z
 } kb_gpu_key;
 typedef enum kb_gpu_event_kind {
     KB_GPU_EVENT_KEY=0,
     KB_GPU_EVENT_FOCUS,
+    KB_GPU_EVENT_POINTER_ENTER,
+    KB_GPU_EVENT_POINTER_LEAVE,
+    KB_GPU_EVENT_POINTER_MOTION,
+    KB_GPU_EVENT_POINTER_BUTTON,
+    KB_GPU_EVENT_POINTER_AXIS,
     KB_GPU_EVENT_OVERFLOW
 } kb_gpu_event_kind;
+typedef enum kb_gpu_pointer_button {
+    KB_GPU_POINTER_BUTTON_NONE=0,
+    KB_GPU_POINTER_BUTTON_LEFT,
+    KB_GPU_POINTER_BUTTON_RIGHT
+} kb_gpu_pointer_button;
 typedef struct kb_gpu_event {
     kb_gpu_event_kind kind;
     kb_gpu_key key;
+    kb_gpu_pointer_button button;
     bool pressed;
     bool repeat;
     bool focused;
+    double surface_x,surface_y;
+    double axis_x,axis_y;
+    int32_t axis_x120,axis_y120;
 } kb_gpu_event;
 
 /* Fixed storage used by the platform adapter. Overflow is coalesced into one

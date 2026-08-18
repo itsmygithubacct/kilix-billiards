@@ -56,6 +56,7 @@ int main(void) {
     assert(kb_controller_toggle_pause(&terminal, &tm));
     assert(kb_controller_toggle_pause(&gpu, &gm));
     assert(tm.phase == KB_PHASE_BREAK_AIM && gm.phase == KB_PHASE_BREAK_AIM);
+    {kb_settings a,b;kb_settings_default(&a);b=a;assert(kb_controller_toggle_settings(&terminal));assert(kb_controller_toggle_settings(&gpu));assert(kb_controller_settings_input(&terminal,&a,0,-1,false));assert(kb_controller_settings_input(&gpu,&b,0,-1,false));assert(a.master_volume==b.master_volume);assert(!kb_controller_toggle_settings(&terminal));assert(!kb_controller_toggle_settings(&gpu));}
 
     puts("controller tests passed");
     return 0;

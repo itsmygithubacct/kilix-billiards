@@ -1,6 +1,12 @@
 # Controls
 
-Kilix Billiards is fully playable from the keyboard.
+Kilix Billiards is fully playable from the keyboard and supports direct mouse aiming.
+
+| Mouse | Action |
+| --- | --- |
+| Left click and drag | Place the aiming pivot and rotate the cue toward the pointer |
+| Right click and drag | Orbit the camera around the clicked table point |
+| Mouse wheel | Zoom the camera in or out |
 
 | Key | Action |
 | --- | --- |
@@ -19,7 +25,7 @@ Kilix Billiards is fully playable from the keyboard.
 | `Q` | Unused (does not quit) |
 | `G` | Toggle the approximate aim guide |
 | `X` | Toggle reduced-motion camera tracking |
-| `M` | Mute or unmute the scalar-backend audio |
+| `Z` | Open keyboard settings (volume and accessibility) |
 | `R` | Re-rack in practice, or after game over |
 
 The aiming line is a guide, not a promised trajectory. Spin, cushions, object

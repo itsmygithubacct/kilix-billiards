@@ -19,7 +19,18 @@ typedef struct kb_render_state {
     bool charging, show_controls, show_aim_guide;
     uint8_t called_pocket;
     bool placing_cue, paused, help;
+    const kb_settings *settings;
+    bool settings_open;
+    unsigned setting_row;
     const char *status;
+    /* Pointer coordinates are normalized framebuffer coordinates in [0,1].
+       They are presentation-only and deliberately do not enter game authority. */
+    bool pointer_visible;
+    double pointer_x, pointer_y;
+    bool pointer_aim_active;
+    double pointer_aim_x, pointer_aim_y;
+    bool pointer_camera_drag;
+    double pointer_drag_origin_x, pointer_drag_origin_y;
 } kb_render_state;
 
 typedef struct kb_renderer kb_renderer;

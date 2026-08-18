@@ -161,6 +161,51 @@ static void label(uint32_t *p,unsigned w,unsigned h,int x,int y,const char *s,ui
  for(b=0;b<sr_font_height(SR_FONT_COMPACT_7X14);++b)for(a=0;a<8;++a)if(g[b]&(uint8_t)(0x80u>>(unsigned)a))
  for(yy=0;yy<scale;++yy)for(xx=0;xx<scale;++xx)rect(p,w,h,x+a*scale+xx,y+b*scale+yy,1,1,c);}
 }
+
+static void overlay_line(uint32_t *p,unsigned w,unsigned h,int x0,int y0,int x1,int y1,uint32_t c){
+ int dx=abs(x1-x0),sx=x0<x1?1:-1,dy=-abs(y1-y0),sy=y0<y1?1:-1,error=dx+dy;
+ for(;;){rect(p,w,h,x0,y0,1,1,c);if(x0==x1&&y0==y1)break;
+   {int twice=2*error;if(twice>=dy){error+=dy;x0+=sx;}if(twice<=dx){error+=dx;y0+=sy;}}}
+}
+
+static void overlay_ring(uint32_t *p,unsigned w,unsigned h,int x,int y,int inner,int outer,uint32_t c){
+ int xx,yy;for(yy=-outer;yy<=outer;++yy)for(xx=-outer;xx<=outer;++xx){int d=xx*xx+yy*yy;
+   if(d>=inner*inner&&d<=outer*outer)rect(p,w,h,x+xx,y+yy,1,1,c);}
+}
+
+static bool pointer_pixel(double nx,double ny,unsigned w,unsigned h,int *x,int *y){
+ if(!isfinite(nx)||!isfinite(ny)||!x||!y||w==0||h==0)return false;
+ if(nx<0)nx=0;else if(nx>1)nx=1;if(ny<0)ny=0;else if(ny>1)ny=1;
+ *x=(int)floor(nx*(double)(w-1u)+.5);*y=(int)floor(ny*(double)(h-1u)+.5);return true;
+}
+
+static void pointer_feedback(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
+ const uint32_t black=rgba(3,5,8),white=rgba(255,255,255),cyan=rgba(52,235,255),gold=rgba(255,205,48);
+ int x,y,px,py,ox,oy,i;if(!s||!s->pointer_visible||!pointer_pixel(s->pointer_x,s->pointer_y,w,h,&x,&y))return;
+ if(s->pointer_aim_active&&pointer_pixel(s->pointer_aim_x,s->pointer_aim_y,w,h,&px,&py)){
+   overlay_ring(p,w,h,px,py,9,11,black);overlay_ring(p,w,h,px,py,7,9,gold);
+   rect(p,w,h,px-15,py-2,9,5,black);rect(p,w,h,px+7,py-2,9,5,black);
+   rect(p,w,h,px-2,py-15,5,9,black);rect(p,w,h,px-2,py+7,5,9,black);
+   rect(p,w,h,px-14,py-1,8,3,white);rect(p,w,h,px+7,py-1,8,3,white);
+   rect(p,w,h,px-1,py-14,3,8,white);rect(p,w,h,px-1,py+7,3,8,white);rect(p,w,h,px-2,py-2,5,5,gold);
+ }
+ if(s->pointer_camera_drag&&pointer_pixel(s->pointer_drag_origin_x,s->pointer_drag_origin_y,w,h,&ox,&oy)){
+   overlay_line(p,w,h,ox-1,oy-1,x-1,y-1,black);overlay_line(p,w,h,ox+1,oy+1,x+1,y+1,black);
+   for(i=0;i<=10;++i){int tx=ox+(x-ox)*i/10,ty=oy+(y-oy)*i/10;if((i&1)==0)rect(p,w,h,tx-1,ty-1,3,3,cyan);}
+   overlay_ring(p,w,h,ox,oy,7,10,black);overlay_ring(p,w,h,ox,oy,5,7,cyan);
+   rect(p,w,h,ox-12,oy-1,25,3,cyan);rect(p,w,h,ox-1,oy-12,3,25,cyan);
+   label(p,w,h,x+14,y+10,"CAMERA DRAG",black,1);label(p,w,h,x+13,y+9,"CAMERA DRAG",cyan,1);
+ }
+ /* A compact arrow with a dark silhouette remains legible over cloth, balls,
+    modal panels, and either camera mode. */
+ overlay_line(p,w,h,x,y,x,y+18,black);overlay_line(p,w,h,x+1,y,x+1,y+18,black);
+ overlay_line(p,w,h,x,y,x+12,y+12,black);overlay_line(p,w,h,x+1,y,x+13,y+12,black);
+ overlay_line(p,w,h,x,y+18,x+5,y+13,black);overlay_line(p,w,h,x+5,y+13,x+10,y+21,black);
+ overlay_line(p,w,h,x+10,y+21,x+14,y+19,black);overlay_line(p,w,h,x+14,y+19,x+9,y+12,black);
+ overlay_line(p,w,h,x+9,y+12,x+13,y+12,black);
+ overlay_line(p,w,h,x+2,y+3,x+2,y+14,white);overlay_line(p,w,h,x+2,y+3,x+10,y+11,white);
+ overlay_line(p,w,h,x+2,y+14,x+5,y+11,white);overlay_line(p,w,h,x+5,y+11,x+11,y+19,cyan);
+}
 static const char *foul_text(kb_foul f){switch(f){case KB_FOUL_NO_CONTACT:return"NO CONTACT";
  case KB_FOUL_WRONG_FIRST_BALL:return"WRONG BALL";case KB_FOUL_NO_RAIL_OR_POCKET:return"NO RAIL";
  case KB_FOUL_SCRATCH:return"SCRATCH";case KB_FOUL_ILLEGAL_BREAK:return"ILLEGAL BREAK";
@@ -200,13 +245,18 @@ static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
  label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
  label(p,w,h,(int)w/2-42,(int)h/2+8,"P RESUME",rgba(240,240,225),1);}
  if(s&&s->help){static const char*lines[]={"A D OR LEFT RIGHT  AIM","UP DOWN  POWER","SPACE OR ENTER  SHOOT",
-  "I J K L  SPIN","BRACKETS  CALL POCKET","C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
-  "G  AIM GUIDE    M  MUTE","X  REDUCED MOTION","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
+  "I J K L  SPIN","BRACKETS  CALL POCKET","LEFT DRAG  POINT CUE","RIGHT DRAG / WHEEL  ORBIT / ZOOM",
+  "C V ORBIT  W S HEIGHT","TAB OR O  OVERHEAD",
+  "G  AIM GUIDE  X  REDUCED MOTION","Z  SETTINGS","ARROWS ENTER  BALL IN HAND","P  PAUSE","H  CLOSE HELP","ESC  QUIT","Q  UNUSED"};unsigned i;
   rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));
   rect(p,w,h,34,31,(int)w-68,3,rgba(240,196,50));rect(p,w,h,34,(int)h-34,(int)w-68,3,rgba(240,196,50));
   label(p,w,h,62,48,"KILIX BILLIARDS HELP",rgba(255,222,82),3);
   label(p,w,h,62,70,"GAMEPLAY IS PAUSED",rgba(120,215,174),2);
   for(i=0;i<sizeof(lines)/sizeof(lines[0]);++i)label(p,w,h,62,98+(int)i*20,lines[i],rgba(238,240,230),2);}
+ if(s&&s->settings_open&&s->settings){char line[80];static const char*names[]={"MASTER VOLUME","EFFECTS VOLUME","MUTE","AIM GUIDE","REDUCED MOTION"};unsigned i;
+  rect(p,w,h,34,31,(int)w-68,(int)h-62,rgba(8,12,18));label(p,w,h,62,50,"KILIX BILLIARDS SETTINGS",rgba(255,222,82),2);
+  for(i=0;i<5;++i){if(i==0)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->master_volume);else if(i==1)snprintf(line,sizeof line,"%s  %u",names[i],s->settings->effects_volume);else if(i==2)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->muted?"ON":"OFF");else if(i==3)snprintf(line,sizeof line,"%s  %s",names[i],s->settings->show_aim_guide?"ON":"OFF");else snprintf(line,sizeof line,"%s  %s",names[i],s->settings->reduced_motion?"ON":"OFF");label(p,w,h,70,92+(int)i*30,line,i==s->setting_row?rgba(255,222,82):rgba(238,240,230),2);}
+  label(p,w,h,62,(int)h-64,"ARROWS CHANGE  ENTER TOGGLE  Z CLOSE",rgba(120,215,174),1);}
 }
 
 static bool screen_point(kr3d_mat4 clip,kr3d_vec3 point,unsigned w,unsigned h,int *x,int *y){
@@ -332,7 +382,8 @@ bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const 
     if(!kr3d_frame_end(r->device,&result,&error)) goto done;
     ok=result.color==color && result.depth==depth;
     if(ok){ball_badges(color,width,height,world,view,projection);
-           called_pocket_marker(color,width,height,world,state,view,projection);hud(color,width,height,state);}
+           called_pocket_marker(color,width,height,world,state,view,projection);hud(color,width,height,state);
+           pointer_feedback(color,width,height,state);}
 done:
     return ok;
 }
