@@ -34,9 +34,11 @@ static uint32_t rgba(unsigned r, unsigned g, unsigned b) {
 }
 
 static bool create_material(kr3d_device *device, uint32_t color,
+                            float roughness, float specular,
                             kr3d_material_handle *handle) {
     kr3d_material_desc desc = {.struct_size = sizeof(desc), .rgba = color,
-        .alpha_mode = KR3D_ALPHA_OPAQUE, .alpha_cutoff = 0.5f};
+        .alpha_mode = KR3D_ALPHA_OPAQUE, .alpha_cutoff = 0.5f,
+        .roughness=roughness,.specular=specular};
     kr3d_error error;
     return kr3d_material_create(device, &desc, handle, &error);
 }
@@ -111,20 +113,20 @@ static bool resources_init(kb_render_resources *r, unsigned width, unsigned heig
     unsigned i;
     if (!kr3d_device_create(&desc, &r->device, &error) ||
         !create_cube(r->device, &r->cube) || !create_sphere(r->device, &r->sphere) ||
-        !create_material(r->device, rgba(23,112,72), &r->cloth) ||
-        !create_material(r->device, rgba(112,59,31), &r->wood) ||
-        !create_material(r->device, rgba(7,7,10), &r->pocket) ||
-        !create_material(r->device, rgba(246,220,92), &r->guide) ||
-        !create_material(r->device, rgba(220,183,112), &r->cue) ||
-        !create_material(r->device, rgba(14,76,48), &r->cushion) ||
-        !create_material(r->device, rgba(244,241,220), &r->ivory) ||
-        !create_material(r->device, rgba(8,27,20), &r->shadow) ||
-        !create_material(r->device, rgba(225,208,150), &r->diamond) ||
-        !create_material(r->device, rgba(75,28,18), &r->cue_butt) ||
-        !create_material(r->device, rgba(42,112,155), &r->cue_tip)) return false;
+        !create_material(r->device,rgba(23,112,72),.95f,.02f,&r->cloth)||
+        !create_material(r->device,rgba(112,59,31),.55f,.22f,&r->wood)||
+        !create_material(r->device,rgba(7,7,10),.9f,.02f,&r->pocket)||
+        !create_material(r->device,rgba(246,220,92),.35f,.35f,&r->guide)||
+        !create_material(r->device,rgba(220,183,112),.38f,.42f,&r->cue)||
+        !create_material(r->device,rgba(14,76,48),.8f,.08f,&r->cushion)||
+        !create_material(r->device,rgba(244,241,220),.2f,.7f,&r->ivory)||
+        !create_material(r->device,rgba(8,27,20),1,0,&r->shadow)||
+        !create_material(r->device,rgba(225,208,150),.25f,.55f,&r->diamond)||
+        !create_material(r->device,rgba(75,28,18),.48f,.3f,&r->cue_butt)||
+        !create_material(r->device,rgba(42,112,155),.6f,.18f,&r->cue_tip))return false;
     for (i=0; i<KB_MAX_BALLS; ++i) {
         uint32_t c=colors[i];
-        if (!create_material(r->device, rgba(c>>16u,(c>>8u)&255u,c&255u), &r->ball[i]))
+        if(!create_material(r->device,rgba(c>>16u,(c>>8u)&255u,c&255u),.18f,.72f,&r->ball[i]))
             return false;
     }
     return true;
