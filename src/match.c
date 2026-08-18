@@ -62,6 +62,12 @@ bool kb_match_resume(kb_match *m) {
     m->phase = m->paused_phase; return true;
 }
 
+bool kb_match_place_cue_ball(kb_match *m) {
+    if (m == NULL || m->phase != KB_PHASE_BALL_IN_HAND) return false;
+    m->phase = KB_PHASE_AIM;
+    return true;
+}
+
 bool kb_match_begin_shot(kb_match *m, uint8_t called) {
     if (m == NULL || (m->phase != KB_PHASE_BREAK_AIM && m->phase != KB_PHASE_AIM &&
                       m->phase != KB_PHASE_BALL_IN_HAND) || (called != UINT8_MAX && called >= 6)) return false;

@@ -41,13 +41,19 @@ bool kb_game_begin(kb_physics_world *world, kb_match *match, uint64_t seed) {
 
 bool kb_game_apply_shot(kb_physics_world *world, kb_match *match,
                         const kb_shot_command_v1 *command) {
+    return kb_game_apply_called_shot(world,match,command,UINT8_MAX);
+}
+
+bool kb_game_apply_called_shot(kb_physics_world *world, kb_match *match,
+                               const kb_shot_command_v1 *command,
+                               uint8_t called_pocket) {
     double angle=(double)command->aim_turns*(2.0*KB_PI/65536.0);
     double speed=(double)command->power*(4.8/65535.0);
     double side=(double)command->tip_x/32767.0;
     double follow=(double)command->tip_y/32767.0;
     kb_ball *cue=&world->balls[0];
     if(!cue->active || cue->pocketed || !kb_shot_command_valid(command,12000) ||
-       !kb_match_begin_shot(match,UINT8_MAX)) return false;
+       !kb_match_begin_shot(match,called_pocket)) return false;
     cue->linear_velocity=(kb_vec3){cos(angle)*speed,sin(angle)*speed,0};
     cue->angular_velocity=(kb_vec3){-sin(angle)*speed/world->profile.ball_radius+
         cos(angle)*follow*55.0, cos(angle)*speed/world->profile.ball_radius+
@@ -119,7 +125,13 @@ int kb_app_run(const kb_options *options) {
     case KB_RUN_SELFTEST: return run_selftest(options->seed,options->shots);
     case KB_RUN_RENDER_TEST: return render_test(options->output_path);
     case KB_RUN_RULES_TEST: return run_selftest(UINT64_C(8),8);
-    case KB_RUN_INTERACTIVE: return kb_terminal_run();
+    case KB_RUN_INTERACTIVE:
+        if(options->backend==KB_BACKEND_OPENGL)return kb_gpu_run(options->practice);
+        if(options->backend==KB_BACKEND_AUTO&&kb_gpu_available()){
+            int result=kb_gpu_run(options->practice);
+            if(result!=2)return result;
+        }
+        return kb_terminal_run(options->practice);
     }
     return 2;
 }

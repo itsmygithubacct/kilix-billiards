@@ -1,16 +1,25 @@
 CC ?= cc
+INSTALL ?= install
 CPPFLAGS ?=
 CFLAGS ?= -O2 -g
 LDFLAGS ?=
 LDLIBS ?= -lm
 KILIX_GAME_SDK_DIR ?= third_party/kilix-game-sdk
 KILIX_RENDER_3D_DIR ?= $(KILIX_GAME_SDK_DIR)/kilix-render-3d
+PREFIX ?= /usr/local
+bindir ?= $(PREFIX)/bin
+datarootdir ?= $(PREFIX)/share
+datadir ?= $(datarootdir)
+mandir ?= $(datarootdir)/man
+gamesdatadir ?= $(datadir)/kilix-billiards
+docdir ?= $(datarootdir)/doc/kilix-billiards
+DESTDIR ?=
 include $(KILIX_GAME_SDK_DIR)/mk/kilix-game-sdk.mk
 include $(KILIX_GAME_KIT_DIR)/mk/game-kit.mk
 include $(KILIX_RENDER_3D_DIR)/mk/kilix-render-3d.mk
 
 override CPPFLAGS += -Iinclude $(KILIX_GAME_KIT_CPPFLAGS) $(KILIX_RENDER_3D_CPPFLAGS) \
-	-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L
+	-D_DEFAULT_SOURCE -D_POSIX_C_SOURCE=200809L -DKB_DATA_DIR='"$(gamesdatadir)"'
 override LDLIBS += $(KILIX_GAME_KIT_LDLIBS) $(KILIX_RENDER_3D_LDLIBS)
 WARNINGS = -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2
 override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
@@ -18,28 +27,98 @@ override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
 BUILD_DIR = build
 BIN_DIR = bin
 BIN = $(BIN_DIR)/kilix-billiards
-SRC = $(wildcard src/*.c src/physics/*.c)
+GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c
+SRC_BASE = $(filter-out $(GPU_ALL_SRC),$(wildcard src/*.c src/physics/*.c))
+ENABLE_GPU ?= auto
+GPU_PACKAGES = wayland-client wayland-egl wayland-protocols xkbcommon egl gl
+GPU_CAPABLE := $(shell pkg-config --exists $(GPU_PACKAGES) >/dev/null 2>&1 && command -v wayland-scanner >/dev/null 2>&1 && echo 1 || echo 0)
+ifeq ($(ENABLE_GPU),1)
+ifeq ($(GPU_CAPABLE),0)
+$(error ENABLE_GPU=1 requires $(GPU_PACKAGES) and wayland-scanner)
+endif
+GPU_ENABLED := 1
+else ifeq ($(ENABLE_GPU),0)
+GPU_ENABLED := 0
+else
+GPU_ENABLED := $(GPU_CAPABLE)
+endif
+GPU_GENERATED_DIR = $(BUILD_DIR)/generated
+GPU_PROTOCOL_XML = $(shell pkg-config --variable=pkgdatadir wayland-protocols 2>/dev/null)/stable/xdg-shell/xdg-shell.xml
+GPU_PROTOCOL_HEADER = $(GPU_GENERATED_DIR)/xdg-shell-client-protocol.h
+GPU_PROTOCOL_SOURCE = $(GPU_GENERATED_DIR)/xdg-shell-protocol.c
+GPU_PROTOCOL_OBJ = $(GPU_GENERATED_DIR)/xdg-shell-protocol.o
+KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_DIR)/build/libkilix-render-3d-gl.a
+ifeq ($(GPU_ENABLED),1)
+SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c
+GPU_EXTRA_OBJ = $(GPU_PROTOCOL_OBJ)
+GPU_EXTRA_LIB = $(KILIX_RENDER_3D_GL_LIB)
+override CPPFLAGS += -DKB_HAVE_GPU=1 -I$(GPU_GENERATED_DIR) $(shell pkg-config --cflags $(GPU_PACKAGES))
+override LDLIBS += $(shell pkg-config --libs $(GPU_PACKAGES))
+else
+SRC = $(SRC_BASE) src/gpu_stub.c
+endif
 OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
+DOC_FILES = README.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
+PACKAGE_VERSION = 0.1.0
+PACKAGE_NAME = kilix-billiards-$(PACKAGE_VERSION)
+PACKAGE_STAGE = $(abspath $(BUILD_DIR)/package-root)
+PACKAGE_ARCHIVE = $(abspath $(BUILD_DIR)/$(PACKAGE_NAME).tar.gz)
+INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
+AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
+AUDIO_NAMES = break ball-contact cushion pocket foul win
+AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 
 .DEFAULT_GOAL := all
 
 all: $(BIN)
 
-$(BIN): $(OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB)
+$(BIN): $(OBJ) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
 	@mkdir -p $(@D)
-	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
 
-$(BUILD_DIR)/tests/%: tests/%.c $(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB)
+$(BUILD_DIR)/tests/%: tests/%.c $(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_RENDER_3D_LIB) $(GPU_EXTRA_LIB)
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ $< \
-		$(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+		$(filter-out $(BUILD_DIR)/src/main.o,$(OBJ)) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
+
+$(GPU_PROTOCOL_HEADER): $(GPU_PROTOCOL_XML)
+	@mkdir -p $(@D)
+	wayland-scanner client-header $< $@
+
+$(GPU_PROTOCOL_SOURCE): $(GPU_PROTOCOL_XML)
+	@mkdir -p $(@D)
+	wayland-scanner private-code $< $@
+
+$(GPU_PROTOCOL_OBJ): $(GPU_PROTOCOL_SOURCE) $(GPU_PROTOCOL_HEADER)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $(GPU_PROTOCOL_SOURCE)
+
+$(BUILD_DIR)/src/gpu_platform_wayland.o $(BUILD_DIR)/src/gpu_run_wayland.o: $(GPU_PROTOCOL_HEADER)
+
+$(KILIX_RENDER_3D_GL_LIB):
+	$(MAKE) -C $(KILIX_RENDER_3D_DIR) opengl
+
+$(AUDIO_GENERATOR): tools/generate_audio.c src/audio.c include/kb_audio.h
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tools/generate_audio.c src/audio.c $(LDLIBS)
+
+generate-audio: $(AUDIO_GENERATOR)
+	$(INSTALL) -d assets/audio
+	$(AUDIO_GENERATOR) assets/audio
+
+check-audio: $(AUDIO_GENERATOR) $(AUDIO_ASSETS)
+	rm -rf -- "$(abspath $(BUILD_DIR)/audio-check)"
+	$(INSTALL) -d "$(abspath $(BUILD_DIR)/audio-check)"
+	$(AUDIO_GENERATOR) "$(abspath $(BUILD_DIR)/audio-check)"
+	@set -eu; for name in $(AUDIO_NAMES); do \
+		cmp "assets/audio/$$name.wav" "$(abspath $(BUILD_DIR)/audio-check)/$$name.wav"; \
+	done
 
 test: $(TEST_BINS) $(BIN)
 	@set -eu; for test_bin in $(TEST_BINS); do "$$test_bin"; done
@@ -53,8 +132,72 @@ sanitize:
 		-fno-omit-frame-pointer -ffp-contract=off' \
 		LDFLAGS='-fsanitize=address,undefined' test
 
+install: $(BIN) $(AUDIO_ASSETS)
+	$(INSTALL) -d "$(DESTDIR)$(bindir)" "$(DESTDIR)$(gamesdatadir)/content" \
+		"$(DESTDIR)$(gamesdatadir)/assets/audio" "$(DESTDIR)$(docdir)" \
+		"$(DESTDIR)$(mandir)/man6"
+	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
+	$(INSTALL) -m 0644 content/audio-cues.txt "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
+	$(INSTALL) -m 0644 $(AUDIO_ASSETS) "$(DESTDIR)$(gamesdatadir)/assets/audio/"
+	$(INSTALL) -m 0644 $(DOC_FILES) LICENSE "$(DESTDIR)$(docdir)/"
+	$(INSTALL) -m 0644 docs/kilix-billiards.6 "$(DESTDIR)$(mandir)/man6/"
+
+uninstall:
+	rm -f "$(DESTDIR)$(bindir)/kilix-billiards" \
+		"$(DESTDIR)$(gamesdatadir)/content/audio-cues.txt" \
+		"$(DESTDIR)$(gamesdatadir)/assets/audio/PROVENANCE.md" \
+		$(addprefix "$(DESTDIR)$(gamesdatadir)/assets/audio/",$(notdir $(AUDIO_ASSETS))) \
+		$(addprefix "$(DESTDIR)$(docdir)/",$(notdir $(DOC_FILES))) \
+		"$(DESTDIR)$(docdir)/LICENSE" "$(DESTDIR)$(mandir)/man6/kilix-billiards.6"
+	@rmdir "$(DESTDIR)$(gamesdatadir)/content" \
+		"$(DESTDIR)$(gamesdatadir)/assets/audio" \
+		"$(DESTDIR)$(gamesdatadir)/assets" "$(DESTDIR)$(gamesdatadir)" \
+		"$(DESTDIR)$(docdir)" 2>/dev/null || :
+
+test-install: all
+	$(MAKE) DESTDIR="$(INSTALL_STAGE)" install
+	@test -x "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/audio-cues.txt"
+	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
+	@set -eu; for name in $(AUDIO_NAMES); do \
+		test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/audio/$$name.wav"; \
+	done
+	@KILIX_BILLIARDS_DATA_DIR="$(INSTALL_STAGE)$(gamesdatadir)" \
+		"$(INSTALL_STAGE)$(bindir)/kilix-billiards" --selftest 1337 10
+	@! find "$(INSTALL_STAGE)" -type l -print -quit | grep -q .
+	$(MAKE) DESTDIR="$(INSTALL_STAGE)" uninstall
+	@test ! -e "$(INSTALL_STAGE)$(bindir)/kilix-billiards"
+
+analyze:
+	$(MAKE) clean
+	$(MAKE) CFLAGS='-O2 -g -std=c11 $(WARNINGS) -Werror -ffp-contract=off' test
+
+benchmark: all
+	$(BIN) --selftest 1337 100
+
+package: all
+	rm -rf -- "$(PACKAGE_STAGE)"
+	$(MAKE) DESTDIR="$(PACKAGE_STAGE)" install
+	@mkdir -p "$(dir $(PACKAGE_ARCHIVE))"
+	tar --sort=name --mtime='UTC 2026-01-01' --owner=0 --group=0 --numeric-owner \
+		-C "$(PACKAGE_STAGE)" -czf "$(PACKAGE_ARCHIVE)" .
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(bindir))/kilix-billiards'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(mandir))/man6/kilix-billiards.6'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/assets/audio/win.wav'
+
+release-check:
+	$(MAKE) clean
+	$(MAKE) test
+	$(MAKE) sanitize
+	$(MAKE) clean
+	$(MAKE) analyze
+	$(MAKE) check-audio
+	$(MAKE) test-install
+	$(MAKE) package
+
 clean:
 	rm -rf $(BUILD_DIR) $(BIN_DIR)
 
-.PHONY: all test sanitize clean
+.PHONY: all test sanitize generate-audio check-audio install uninstall test-install analyze benchmark package release-check clean
 -include $(DEP)

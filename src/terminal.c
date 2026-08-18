@@ -1,41 +1,135 @@
 #include "kb_game.h"
 
+#include "kb_audio.h"
+#include "kb_persist.h"
+#include "kb_paths.h"
 #include "kb_render.h"
+#include "kilix_game_audio.h"
 #include "kilix_game_runtime.h"
 
 #include <math.h>
+#include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
+
+static const kilix_game_audio_cue_spec audio_cues[] = {
+    {KB_AUDIO_CUE_BREAK,0u,"assets/audio/break.wav",0.85f,1.0f,false},
+    {KB_AUDIO_CUE_BALL_CONTACT,0u,"assets/audio/ball-contact.wav",0.55f,1.0f,false},
+    {KB_AUDIO_CUE_CUSHION,0u,"assets/audio/cushion.wav",0.48f,1.0f,false},
+    {KB_AUDIO_CUE_POCKET,0u,"assets/audio/pocket.wav",0.72f,1.0f,false},
+    {KB_AUDIO_CUE_FOUL,0u,"assets/audio/foul.wav",0.70f,1.0f,false},
+    {KB_AUDIO_CUE_WIN,0u,"assets/audio/win.wav",0.78f,1.0f,false}
+};
 
 typedef struct kb_live_game {
     kb_physics_world world;
     kb_match match;
     uint32_t *color;
     float *depth;
+    kb_renderer *renderer;
     unsigned width, height;
     double aim;
     double power;
     double spin_x, spin_y;
     bool charging;
     bool shot_active;
+    bool practice;
+    bool overhead;
+    bool show_controls;
+    bool placing_cue;
+    uint8_t called_pocket;
+    kb_vec3 cue_candidate;
+    kb_settings settings;
+    kilixstate_store settings_store,match_store;
+    bool settings_store_ready,match_store_ready,save_blocked;
+    kilix_game_audio audio;
+    bool audio_ready;
+    char status[96];
 } kb_live_game;
 
+static void play_cue(kb_live_game *game,kb_audio_cue cue,float gain) {
+    if(game->audio_ready&&!game->settings.muted)
+        (void)kilix_game_audio_play(&game->audio,(uint32_t)cue,
+                                   KILIX_GAME_AUDIO_BUS_SFX,gain,1.0f);
+}
+
+static bool save_settings(kb_live_game *game) {
+    uint8_t bytes[KB_SETTINGS_ENCODED_SIZE]; size_t size=0;
+    return game->settings_store_ready&&kb_settings_encode(&game->settings,bytes,sizeof(bytes),&size)&&
+           kilixstate_save(&game->settings_store,bytes,size)==KILIXSTATE_OK;
+}
+
+static bool save_match(kb_live_game *game) {
+    uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE]; size_t size=0;
+    if(!game->match_store_ready||game->save_blocked||game->practice||game->shot_active)return false;
+    return kb_match_save_encode(&game->match,&game->world,bytes,sizeof(bytes),&size)&&
+           kilixstate_save(&game->match_store,bytes,size)==KILIXSTATE_OK;
+}
+
+static bool cue_position_valid(const kb_live_game *game,kb_vec3 position) {
+    double xy[KB_BALL_COUNT][2]={{0}}; uint16_t mask=0; unsigned i;
+    for(i=1;i<KB_BALL_COUNT;++i)if(game->world.balls[i].active&&!game->world.balls[i].pocketed){
+        xy[i][0]=game->world.balls[i].position.x;xy[i][1]=game->world.balls[i].position.y;
+        mask|=(uint16_t)(UINT16_C(1)<<i);
+    }
+    return kb_ball_in_hand_position_valid(position.x,position.y,game->world.profile.ball_radius,
+        game->world.profile.table_half_width,game->world.profile.table_half_length,xy,mask);
+}
+
+static void begin_ball_in_hand(kb_live_game *game) {
+    game->cue_candidate=(kb_vec3){0,-0.64,game->world.profile.ball_radius};
+    if(!cue_position_valid(game,game->cue_candidate))
+        game->cue_candidate=(kb_vec3){0,0,game->world.profile.ball_radius};
+    kb_physics_ball_set(&game->world,0,game->cue_candidate);
+    game->placing_cue=true;
+}
+
 static bool live_start(kilix_game_host *host,void *user) {
-    kb_live_game *game=user; size_t count;
+    kb_live_game *game=user; size_t count,loaded=0; uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE];
+    kilix_game_audio_options audio_options; char audio_error[128],data_root[4096]={0}; kilixstate_result result;
     (void)host;
     game->width=640; game->height=400; count=(size_t)game->width*game->height;
     game->color=calloc(count,sizeof(*game->color));
     game->depth=malloc(count*sizeof(*game->depth));
     game->aim=0.25; game->power=0.25;
-    return game->color!=NULL&&game->depth!=NULL&&
-           kb_game_begin(&game->world,&game->match,UINT64_C(1337));
+    game->renderer=kb_renderer_create(game->width,game->height);kb_settings_default(&game->settings);
+    game->settings_store_ready=kb_settings_store_open(&game->settings_store,NULL)==KILIXSTATE_OK;
+    if(game->settings_store_ready){result=kilixstate_load(&game->settings_store,bytes,sizeof(bytes),&loaded);
+        if(result==KILIXSTATE_OK)(void)kb_settings_decode(bytes,loaded,&game->settings);}
+    game->show_controls=true;game->called_pocket=0;
+    if(game->color==NULL||game->depth==NULL||game->renderer==NULL||
+       !kb_game_begin(&game->world,&game->match,UINT64_C(1337))){
+        kb_renderer_destroy(game->renderer);free(game->depth);free(game->color);
+        game->renderer=NULL;game->depth=NULL;game->color=NULL;return false;
+    }
+    game->match_store_ready=kb_match_store_open(&game->match_store,NULL)==KILIXSTATE_OK;
+    if(!game->practice&&game->match_store_ready){result=kilixstate_load(&game->match_store,bytes,sizeof(bytes),&loaded);
+        if(result==KILIXSTATE_OK){if(!kb_match_save_decode(bytes,loaded,&game->match,&game->world))game->save_blocked=true;}
+        else if(result!=KILIXSTATE_NOT_FOUND)game->save_blocked=true;}
+    kilix_game_audio_options_init(&audio_options);audio_options.cue_count=KB_AUDIO_CUE_COUNT;
+    if(kb_data_root(data_root,sizeof(data_root)))audio_options.data.local_root=data_root;
+    audio_options.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";audio_options.cues=audio_cues;
+    audio_options.cue_spec_count=sizeof(audio_cues)/sizeof(audio_cues[0]);audio_options.require_mixer=false;
+    game->audio_ready=kilix_game_audio_init(&game->audio,&audio_options,audio_error,sizeof(audio_error));
+    if(game->audio_ready){float volume=game->settings.muted?0.0f:(float)game->settings.master_volume/100.0f;
+        kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,volume);
+        kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_SFX,(float)game->settings.effects_volume/100.0f);}
+    if(game->match.phase==KB_PHASE_BALL_IN_HAND)begin_ball_in_hand(game);
+    return true;
 }
 
 static void fire(kb_live_game *game) {
     kb_shot_command_v1 command;
     if(game->shot_active||!kb_shot_from_ui(game->aim,game->power,
        game->spin_x,game->spin_y,0.0,12000,&command)) return;
-    if(kb_game_apply_shot(&game->world,&game->match,&command)) game->shot_active=true;
+    if(kb_game_apply_called_shot(&game->world,&game->match,&command,game->called_pocket)){
+        game->shot_active=true;play_cue(game,game->match.shot_number==0?KB_AUDIO_CUE_BREAK:KB_AUDIO_CUE_BALL_CONTACT,1.0f);}
+}
+
+static void move_cue(kb_live_game *game,double dx,double dy) {
+    kb_vec3 next=game->cue_candidate;next.x+=dx;next.y+=dy;
+    if(cue_position_valid(game,next)){game->cue_candidate=next;kb_physics_ball_set(&game->world,0,next);}
 }
 
 static void live_event(kilix_game_host *host,void *user,const kittyin_event *event) {
@@ -47,8 +141,24 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
         if(key->key==' '&&game->charging){game->charging=false;fire(game);} return;
     }
     if(key->action!=KITTYKB_ACTION_PRESS&&key->action!=KITTYKB_ACTION_REPEAT)return;
-    if(key->key=='q'||key->key=='Q'||key->key==KITTYKB_KEY_ESCAPE){kilix_game_host_request_stop(host);return;}
+    if(key->key=='q'||key->key=='Q'){kilix_game_host_request_stop(host);return;}
+    if(key->key==KITTYKB_KEY_ESCAPE||key->key=='p'||key->key=='P'){
+        if(game->match.phase==KB_PHASE_PAUSED)(void)kb_match_resume(&game->match);
+        else (void)kb_match_pause(&game->match);
+        game->charging=false;
+        return;
+    }
+    if(game->match.phase==KB_PHASE_PAUSED)return;
     if(game->shot_active)return;
+    if(game->placing_cue){
+        if(key->key==KITTYKB_KEY_LEFT)move_cue(game,-0.025,0);
+        else if(key->key==KITTYKB_KEY_RIGHT)move_cue(game,0.025,0);
+        else if(key->key==KITTYKB_KEY_UP)move_cue(game,0,0.025);
+        else if(key->key==KITTYKB_KEY_DOWN)move_cue(game,0,-0.025);
+        else if(key->key==KITTYKB_KEY_ENTER&&cue_position_valid(game,game->cue_candidate)){
+            game->placing_cue=false;(void)kb_match_place_cue_ball(&game->match);(void)save_match(game);}
+        return;
+    }
     if(key->key==KITTYKB_KEY_LEFT||key->key=='a'||key->key=='A')game->aim-=0.0025;
     else if(key->key==KITTYKB_KEY_RIGHT||key->key=='d'||key->key=='D')game->aim+=0.0025;
     else if(key->key==KITTYKB_KEY_UP)game->power=fmin(1.0,game->power+0.03);
@@ -58,39 +168,77 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
     else if(key->key=='i'||key->key=='I')game->spin_y=fmin(0.9,game->spin_y+0.1);
     else if(key->key=='k'||key->key=='K')game->spin_y=fmax(-0.9,game->spin_y-0.1);
     else if(key->key==' ')game->charging=true;
+    else if(key->key==KITTYKB_KEY_ENTER)fire(game);
+    else if(key->key==KITTYKB_KEY_TAB)game->overhead=!game->overhead;
+    else if(key->key=='[')game->called_pocket=(uint8_t)((game->called_pocket+5u)%6u);
+    else if(key->key==']')game->called_pocket=(uint8_t)((game->called_pocket+1u)%6u);
+    else if(key->key=='h'||key->key=='H')game->show_controls=!game->show_controls;
+    else if(key->key=='g'||key->key=='G'){game->settings.show_aim_guide=!game->settings.show_aim_guide;(void)save_settings(game);}
+    else if(key->key=='m'||key->key=='M'){game->settings.muted=!game->settings.muted;
+        if(game->audio_ready)kilix_game_audio_set_bus(&game->audio,KILIX_GAME_AUDIO_BUS_MASTER,
+            game->settings.muted?0.0f:(float)game->settings.master_volume/100.0f);(void)save_settings(game);}
+    else if(game->practice&&(key->key=='r'||key->key=='R'))
+        (void)kb_game_begin(&game->world,&game->match,game->match.rack_seed+1u);
+    else if(game->match.phase==KB_PHASE_GAME_OVER&&(key->key=='r'||key->key=='R')){
+        (void)kb_game_begin(&game->world,&game->match,game->match.rack_seed+1u);game->placing_cue=false;(void)save_match(game);}
 }
 
 static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
     kb_live_game *game=user; (void)host; (void)step_seconds;
+    if(game->match.phase==KB_PHASE_PAUSED)return true;
+    if(game->audio_ready)kilix_game_audio_update(&game->audio,(float)step_seconds);
     if(game->charging) game->power=fmin(1.0,game->power+0.004);
     if(!game->shot_active)return true;
-    if(!kb_physics_step(&game->world)||!kb_game_forward_events(&game->world,&game->match))return false;
+    if(!kb_physics_step(&game->world))return false;
+    for(uint32_t i=0;i<game->world.event_count;++i){const kb_physics_event *e=&game->world.events[i];
+        if(e->kind==KB_EVENT_BALL_BALL)play_cue(game,KB_AUDIO_CUE_BALL_CONTACT,0.55f);
+        else if(e->kind==KB_EVENT_CUSHION)play_cue(game,KB_AUDIO_CUE_CUSHION,0.45f);
+        else if(e->kind==KB_EVENT_POCKET)play_cue(game,KB_AUDIO_CUE_POCKET,0.8f);}
+    if(!kb_game_forward_events(&game->world,&game->match))return false;
     if(kb_physics_all_sleeping(&game->world)){
         if(!kb_match_finish_shot(&game->match))return false;
         game->shot_active=false; game->power=0.25;
-        if(game->match.phase==KB_PHASE_BALL_IN_HAND){
-            kb_physics_ball_set(&game->world,0,(kb_vec3){0,-0.64,game->world.profile.ball_radius});
-            game->match.phase=KB_PHASE_AIM;
-        }
+        if(game->match.last_resolution.foul!=KB_FOUL_NONE)play_cue(game,KB_AUDIO_CUE_FOUL,1.0f);
+        if(game->match.phase==KB_PHASE_GAME_OVER)play_cue(game,KB_AUDIO_CUE_WIN,1.0f);
+        if(game->practice){game->match.current_player=0;game->match.phase=KB_PHASE_AIM;}
+        if(game->match.phase==KB_PHASE_BALL_IN_HAND)begin_ball_in_hand(game);
+        else (void)save_match(game);
     }
     return true;
 }
 
 static bool live_render(kilix_game_host *host,void *user,double alpha) {
-    kb_live_game *game=user; (void)alpha;
-    if(!kb_render_table_rgba(&game->world,game->color,game->depth,game->width,game->height))return false;
+    kb_live_game *game=user; kb_render_state state; (void)alpha;
+    (void)snprintf(game->status,sizeof(game->status),"%s  CALLED POCKET %u%s",
+        game->practice?"PRACTICE":"LOCAL 8-BALL",game->called_pocket+1u,
+        game->placing_cue?"  BALL IN HAND":"");
+    state=(kb_render_state){.match=&game->match,.aim_turns=game->aim,
+        .power=game->power,.spin_x=game->spin_x,.spin_y=game->spin_y,
+        .camera=game->overhead?KB_RENDER_CAMERA_OVERHEAD:KB_RENDER_CAMERA_AIM,
+        .charging=game->charging,.show_controls=game->show_controls,
+        .show_aim_guide=game->settings.show_aim_guide,
+        .called_pocket=game->called_pocket,.placing_cue=game->placing_cue,
+        .paused=game->match.phase==KB_PHASE_PAUSED,.status=game->status};
+    if(!kb_renderer_draw(game->renderer,&game->world,&state,game->color,game->depth,
+                         game->width,game->height))return false;
     return kittyts_present(kilix_game_host_terminal(host),(const uint8_t *)game->color,
                            (int)game->width,(int)game->height);
 }
 
 static void live_stop(kilix_game_host *host,void *user) {
-    kb_live_game *game=user; (void)host; free(game->depth);free(game->color);
+    kb_live_game *game=user; (void)host;(void)save_match(game);(void)save_settings(game);
+    if(game->audio_ready)kilix_game_audio_shutdown(&game->audio);
+    if(game->match_store_ready)kilixstate_store_close(&game->match_store);
+    if(game->settings_store_ready)kilixstate_store_close(&game->settings_store);
+    kb_renderer_destroy(game->renderer);
+    free(game->depth);free(game->color);game->renderer=NULL;
     game->depth=NULL;game->color=NULL;
 }
 
-int kb_terminal_run(void) {
+int kb_terminal_run(bool practice) {
     kb_live_game game={0}; kilix_game_host host; kilix_game_host_options options;
     kilix_game_host_callbacks callbacks={live_start,live_event,live_step,live_render,live_stop};
+    game.practice=practice;
     kilix_game_host_options_init(&options);
     options.clock.step_ns=INT64_C(1000000000)/KB_PHYSICS_HZ;
     options.clock.max_steps_per_frame=16; options.terminal.framebuffer.min_width=640;

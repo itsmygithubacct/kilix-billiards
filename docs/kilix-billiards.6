@@ -1,0 +1,64 @@
+.TH KILIX-BILLIARDS 6 "August 2026" "Kilix Billiards 0.1.0" "Games Manual"
+.SH NAME
+kilix-billiards \- terminal-native 3D eight-ball
+.SH SYNOPSIS
+.B kilix-billiards
+.RB [ --practice | --match ]
+.RB [ --backend " auto|gl|scalar" ]
+.br
+.B kilix-billiards --selftest
+.I seed shots
+.br
+.B kilix-billiards --render-test
+.I output.ppm
+.br
+.B kilix-billiards --rules-test
+.SH DESCRIPTION
+.B Kilix Billiards
+is a keyboard-driven local hot-seat eight-ball game with deterministic 240 Hz
+physics and terminal-native graphics. With no argument it starts a local match.
+.SH OPTIONS
+.TP
+.B --practice
+Start a practice table.
+.TP
+.B --match
+Start a two-player local hot-seat match.
+.TP
+.BI --backend " auto|gl|scalar"
+Select presentation. Auto prefers native Wayland/EGL when available and falls
+back to the scalar Kitty path. GL requires the native backend.
+.TP
+.BI --selftest " seed shots"
+Run a deterministic simulation check. This is intended for diagnostics.
+.TP
+.BI --render-test " output.ppm"
+Render the reference table to a PPM image and exit.
+.TP
+.B --rules-test
+Run the deterministic rules scenario and exit. A nonzero status reports that
+the scenario did not reach its expected outcome.
+.SH CONTROLS
+Use A and D or Left and Right to aim, Up and Down to adjust power, I/J/K/L for
+spin, brackets to call a pocket, Tab or O for the overhead camera, and Space or
+Enter to shoot. Escape or P pauses; Q quits. During ball in hand, use the arrow
+keys and confirm with Enter.
+.SH ENVIRONMENT
+.TP
+.B KILIX_BILLIARDS_DATA_DIR
+Override the installed game-data directory. Relative content names are safely
+resolved beneath this directory.
+.TP
+.B XDG_DATA_HOME
+Base directory for private saved settings and resumable match state.
+.SH FILES
+.TP
+.I PREFIX/share/kilix-billiards
+Installed content, documentation, and asset provenance.
+.TP
+.I XDG_DATA_HOME/kilix-billiards
+Private settings and resumable match files.
+.SH SEE ALSO
+kitty(1)
+.SH LICENSE
+MIT License.

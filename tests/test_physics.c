@@ -32,15 +32,15 @@ static void test_no_tunneling(void) {
 
 static void test_cushion(void) {
     kb_physics_world w=world();double edge=w.profile.table_half_width-w.profile.ball_radius;
-    kb_physics_ball_set(&w,2,(kb_vec3){edge-.002,0,0});w.balls[2].linear_velocity.x=1;
+    kb_physics_ball_set(&w,2,(kb_vec3){edge-.002,.3,0});w.balls[2].linear_velocity.x=1;
     CHECK(kb_physics_step(&w));CHECK(w.events[0].kind==KB_EVENT_CUSHION);CHECK(w.events[0].ball_b==1);CHECK(w.balls[2].linear_velocity.x<0);
 }
 
 static void test_pocket(void) {
-    kb_physics_world w=world();kb_physics_ball_set(&w,4,(kb_vec3){0,-w.profile.table_half_length+.01,0});w.balls[4].linear_velocity.y=-1;
+    kb_physics_world w=world();kb_physics_ball_set(&w,4,(kb_vec3){-w.profile.table_half_width+.01,0,0});w.balls[4].linear_velocity.x=-1;
     CHECK(kb_physics_step(&w));CHECK(w.balls[4].pocketed);CHECK(!w.balls[4].active);
     bool found=false;for(uint32_t i=0;i<w.event_count;++i)if(w.events[i].kind==KB_EVENT_POCKET&&w.events[i].ball_a==4)found=true;CHECK(found);
-    w=world();kb_physics_ball_set(&w,5,(kb_vec3){0,-w.profile.table_half_length+.20,0});w.balls[5].linear_velocity.y=-80;
+    w=world();kb_physics_ball_set(&w,5,(kb_vec3){-w.profile.table_half_width+.20,0,0});w.balls[5].linear_velocity.x=-80;
     CHECK(kb_physics_step(&w));CHECK(w.balls[5].pocketed);
 }
 

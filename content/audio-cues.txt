@@ -1,0 +1,10 @@
+# Kilix Billiards procedural cue manifest, format version 1
+sample_rate=48000
+channels=1
+format=pcm_s16le
+break=7200
+ball-contact=2400
+cushion=3600
+pocket=9600
+foul=12000
+win=24000

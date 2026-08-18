@@ -109,6 +109,7 @@ void kb_rack_order(uint64_t rack_seed, uint8_t object_balls[15]);
 bool kb_match_transition(kb_match *match, kb_match_phase next);
 bool kb_match_pause(kb_match *match);
 bool kb_match_resume(kb_match *match);
+bool kb_match_place_cue_ball(kb_match *match);
 bool kb_match_begin_shot(kb_match *match, uint8_t called_pocket);
 bool kb_match_record_event(kb_match *match, kb_journal_event event);
 bool kb_match_finish_shot(kb_match *match);

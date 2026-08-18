@@ -1,0 +1,83 @@
+#include "kb_render.h"
+
+#include <assert.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+static uint64_t pixels_hash(const uint32_t *pixels,size_t count) {
+    uint64_t hash=UINT64_C(1469598103934665603);
+    size_t i;
+    for(i=0;i<count;++i){hash^=pixels[i];hash*=UINT64_C(1099511628211);}
+    return hash;
+}
+
+static void draw_state(kb_renderer *renderer,const kb_physics_world *world,
+                       const kb_render_state *state,uint32_t *pixels,float *depth,
+                       unsigned width,unsigned height,uint64_t *hash) {
+    assert(kb_renderer_draw(renderer,world,state,pixels,depth,width,height));
+    *hash=pixels_hash(pixels,(size_t)width*height);
+}
+
+int main(void) {
+    enum { WIDTH=320, HEIGHT=200 };
+    const uint32_t color_guard=UINT32_C(0x5aa55aa5);
+    const uint32_t depth_guard=UINT32_C(0x7fc12345);
+    const size_t count=(size_t)WIDTH*HEIGHT;
+    uint32_t *storage=malloc((count+2u)*sizeof(*storage));
+    float *depth_storage=malloc((count+2u)*sizeof(*depth_storage));
+    uint32_t *pixels;
+    float *depth;
+    kb_physics_world world;
+    kb_match match;
+    kb_renderer *renderer;
+    kb_render_state state={0};
+    uint64_t normal_hash,called_hash,placing_hash,paused_hash,overhead_hash;
+
+    assert(storage&&depth_storage);
+    pixels=storage+1;depth=depth_storage+1;
+    storage[0]=storage[count+1u]=color_guard;
+    memcpy(&depth_storage[0],&depth_guard,sizeof(depth_guard));
+    memcpy(&depth_storage[count+1u],&depth_guard,sizeof(depth_guard));
+    {kb_physics_profile profile=kb_physics_default_profile();unsigned i;
+     kb_physics_world_init(&world,&profile);kb_match_init(&match,UINT64_C(1337));
+     kb_physics_ball_set(&world,0,(kb_vec3){0,-.7,profile.ball_radius});
+     for(i=1;i<KB_MAX_BALLS;++i)kb_physics_ball_set(&world,(uint8_t)i,
+       (kb_vec3){((double)(i%5u)-2.0)*.08,.25+(double)(i/5u)*.08,profile.ball_radius});}
+    renderer=kb_renderer_create(WIDTH,HEIGHT);
+    assert(renderer);
+    assert(kb_renderer_create((unsigned)INT_MAX+1u,HEIGHT)==NULL);
+
+    state.match=&match;state.aim_turns=.25;state.power=.62;
+    state.spin_x=-.4;state.spin_y=.3;state.show_controls=true;
+    state.status="LOCAL 8-BALL";
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&normal_hash);
+
+    state.called_pocket=5;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&called_hash);
+    assert(called_hash!=normal_hash); /* Selected pocket has a visible table marker. */
+
+    state.placing_cue=true;
+    state.status="LOCAL 8-BALL  BALL IN HAND";
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&placing_hash);
+    assert(placing_hash!=called_hash); /* Placement instructions are not status-only. */
+
+    state.placing_cue=false;state.paused=true;state.status="LOCAL 8-BALL";
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&paused_hash);
+    assert(paused_hash!=normal_hash); /* Pause overlay includes a resume affordance. */
+
+    state.paused=false;state.camera=KB_RENDER_CAMERA_OVERHEAD;
+    draw_state(renderer,&world,&state,pixels,depth,WIDTH,HEIGHT,&overhead_hash);
+    assert(overhead_hash!=normal_hash);
+
+    assert(storage[0]==color_guard&&storage[count+1u]==color_guard);
+    {uint32_t bits=0;memcpy(&bits,&depth_storage[0],sizeof(bits));assert(bits==depth_guard);
+     memcpy(&bits,&depth_storage[count+1u],sizeof(bits));assert(bits==depth_guard);}
+    assert(!kb_renderer_draw(renderer,&world,&state,pixels,depth,WIDTH+1u,HEIGHT));
+    assert(!kb_renderer_draw(renderer,&world,&state,pixels,depth,63u,HEIGHT));
+    assert(!kb_renderer_draw(NULL,&world,&state,pixels,depth,WIDTH,HEIGHT));
+
+    kb_renderer_destroy(renderer);free(depth_storage);free(storage);
+    return 0;
+}

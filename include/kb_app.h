@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "kb_gpu.h"
+
 #define KB_VERSION "0.1.0-dev"
 
 typedef enum kb_run_mode {
@@ -18,10 +20,11 @@ typedef struct kb_options {
     uint64_t seed;
     uint32_t shots;
     const char *output_path;
+    bool practice;
+    kb_backend backend;
 } kb_options;
 
 bool kb_parse_options(int argc, char **argv, kb_options *options);
 int kb_app_run(const kb_options *options);
 
 #endif
-

@@ -110,8 +110,8 @@ static bool wall_has_mouth(const kb_physics_world *w, uint8_t wall,
     double x=b->position.x+b->linear_velocity.x*t;
     double y=b->position.y+b->linear_velocity.y*t;
     double r=w->profile.pocket_radius;
-    if (wall<2) return fabs(fabs(y)-w->profile.table_half_length)<r;
-    return fabs(x)<r || fabs(fabs(x)-w->profile.table_half_width)<r;
+    if (wall<2) return fabs(y)<r || fabs(fabs(y)-w->profile.table_half_length)<r;
+    return fabs(fabs(x)-w->profile.table_half_width)<r;
 }
 
 static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap) {
@@ -129,7 +129,7 @@ static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap) 
       WALL(b->linear_velocity.y>0, yl-b->position.y,b->linear_velocity.y,3,0,-1);
 #undef WALL
       const double x=w->profile.table_half_width,y=w->profile.table_half_length;
-      const kb_vec3 pockets[6]={{-x,-y,0},{0,-y,0},{x,-y,0},{-x,y,0},{0,y,0},{x,y,0}};
+      const kb_vec3 pockets[6]={{-x,-y,0},{x,-y,0},{-x,0,0},{x,0,0},{-x,y,0},{x,y,0}};
       for(uint8_t p=0;p<6;++p)if(point_toi(b,pockets[p],w->profile.pocket_radius,max,eps,&t)&&n<cap)
         cs[n++]=(contact){CONTACT_POCKET,i,p,t,{0,0,0}};
     }

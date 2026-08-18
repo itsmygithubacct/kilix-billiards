@@ -80,10 +80,14 @@ static void test_eight_ball(void) {
 }
 
 static void test_ball_in_hand(void) {
+    kb_match match;
     double xy[KB_BALL_COUNT][2]={{0}}; xy[1][0]=0.2;
     assert(kb_ball_in_hand_position_valid(0,0,.028575,0.635,1.27,xy,UINT16_C(0x0002)));
     assert(!kb_ball_in_hand_position_valid(.2,0,.028575,.635,1.27,xy,UINT16_C(0x0002)));
     assert(!kb_ball_in_hand_position_valid(.63,0,.028575,.635,1.27,xy,0));
+    kb_match_init(&match,1); match.phase=KB_PHASE_BALL_IN_HAND;
+    assert(kb_match_place_cue_ball(&match)); assert(match.phase==KB_PHASE_AIM);
+    assert(!kb_match_place_cue_ball(&match));
 }
 
 static void test_replay(void) {

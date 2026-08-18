@@ -12,12 +12,20 @@ int main(void) {
                         (char *)"42", (char *)"0"};
     char *extra[] = {(char *)"kilix-billiards", (char *)"--rules-test",
                      (char *)"extra"};
+    char *practice[] = {(char *)"kilix-billiards", (char *)"--practice"};
+    char *gpu[] = {(char *)"kilix-billiards", (char *)"--match",
+                   (char *)"--backend", (char *)"gl"};
+    char *bad_backend[] = {(char *)"kilix-billiards", (char *)"--backend",
+                           (char *)"magic"};
     assert(kb_parse_options(1, plain, &o));
     assert(o.mode == KB_RUN_INTERACTIVE);
     assert(kb_parse_options(4, self, &o));
     assert(o.mode == KB_RUN_SELFTEST && o.seed == UINT64_C(42) && o.shots == 100);
     assert(!kb_parse_options(4, bad_zero, &o));
     assert(!kb_parse_options(3, extra, &o));
+    assert(kb_parse_options(2, practice, &o) && o.practice);
+    assert(kb_parse_options(4, gpu, &o) && !o.practice &&
+           o.backend == KB_BACKEND_OPENGL);
+    assert(!kb_parse_options(3, bad_backend, &o));
     return 0;
 }
-

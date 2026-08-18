@@ -2,9 +2,32 @@
 #define KB_RENDER_H
 
 #include "kb_physics.h"
+#include "kb_match.h"
 
 #include <stdbool.h>
 #include <stdint.h>
+
+typedef enum kb_render_camera_mode { KB_RENDER_CAMERA_AIM=0, KB_RENDER_CAMERA_OVERHEAD } kb_render_camera_mode;
+typedef struct kb_render_state {
+    const kb_match *match;
+    double aim_turns, power, spin_x, spin_y;
+    kb_render_camera_mode camera;
+    bool charging, show_controls, show_aim_guide;
+    uint8_t called_pocket;
+    bool placing_cue, paused;
+    const char *status;
+} kb_render_state;
+
+typedef struct kb_renderer kb_renderer;
+kb_renderer *kb_renderer_create(unsigned max_width,unsigned max_height);
+void kb_renderer_destroy(kb_renderer *renderer);
+bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,
+                      const kb_render_state *state,uint32_t *color,float *depth,
+                      unsigned width,unsigned height);
+
+bool kb_render_table_state_rgba(const kb_physics_world *world,
+                                const kb_render_state *state,uint32_t *color,
+                                float *depth,unsigned width,unsigned height);
 
 bool kb_render_table_rgba(const kb_physics_world *world, uint32_t *color,
                           float *depth, unsigned width, unsigned height);

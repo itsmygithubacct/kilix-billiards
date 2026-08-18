@@ -26,10 +26,20 @@ static bool parse_u32(const char *text, uint32_t *value) {
 }
 
 bool kb_parse_options(int argc, char **argv, kb_options *options) {
+    int i;
     if (options == NULL || argv == NULL || argc < 1) return false;
     *options = (kb_options){.mode = KB_RUN_INTERACTIVE,
-                            .seed = UINT64_C(1337), .shots = 100};
-    if (argc == 1) return true;
+                            .seed = UINT64_C(1337), .shots = 100,
+                            .backend = KB_BACKEND_AUTO};
+    for (i = 1; i < argc; ++i) {
+        if (strcmp(argv[i], "--practice") == 0) { options->practice = true; continue; }
+        if (strcmp(argv[i], "--match") == 0) { options->practice = false; continue; }
+        if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc &&
+            kb_backend_parse(argv[i + 1], &options->backend)) { ++i; continue; }
+        break;
+    }
+    if (i == argc) return true;
+    if (i != 1) return false;
     if (argc == 2 && strcmp(argv[1], "--rules-test") == 0) {
         options->mode = KB_RUN_RULES_TEST;
         return true;

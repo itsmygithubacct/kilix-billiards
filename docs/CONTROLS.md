@@ -1,0 +1,26 @@
+# Controls
+
+Kilix Billiards is fully playable from the keyboard.
+
+| Key | Action |
+| --- | --- |
+| Left / Right or `A` / `D` | Rotate the cue |
+| Up / Down | Change shot power |
+| `I` / `J` / `K` / `L` | Apply follow, left, draw, or right spin |
+| `[` / `]` | Select the called pocket (highlighted in gold) |
+| `Tab` or `O` | Toggle the overhead camera |
+| Space or Enter | Confirm / take the shot |
+| Escape or `P` | Pause or resume |
+| `G` | Toggle the approximate aim guide |
+| `H` | Toggle the scalar-backend help strip |
+| `M` | Mute or unmute the scalar-backend audio |
+| `R` | Re-rack in practice, or after game over |
+| `Q` | Quit |
+
+The aiming line is a guide, not a promised trajectory. Spin, cushions, object
+ball contacts, and table friction all affect the final path. During ball in
+hand, use the arrow keys to position the cue ball and Enter to confirm only when the
+placement indicator is valid.
+
+For terminal input to work reliably, keep the game pane focused. On exit the
+game restores the terminal modes it changed.

@@ -4,7 +4,8 @@
 #include <string.h>
 
 static void usage(FILE *stream) {
-    fputs("usage: kilix-billiards [--help|--version|--rules-test|"
+    fputs("usage: kilix-billiards [--practice|--match] [--backend auto|gl|scalar]\n"
+          "       kilix-billiards [--help|--version|--rules-test|"
           "--selftest SEED SHOTS|--render-test OUTPUT.ppm]\n", stream);
 }
 

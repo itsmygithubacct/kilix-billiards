@@ -2,6 +2,7 @@
 
 #include "kr3d.h"
 
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -18,8 +19,11 @@ typedef struct kb_render_resources {
     kr3d_mesh_handle sphere;
     kr3d_material_handle cloth;
     kr3d_material_handle wood;
+    kr3d_material_handle pocket, guide, cue;
     kr3d_material_handle ball[KB_MAX_BALLS];
 } kb_render_resources;
+
+struct kb_renderer { kb_render_resources resources; unsigned max_width,max_height; };
 
 static uint32_t rgba(unsigned r, unsigned g, unsigned b) {
     return (uint32_t)r | ((uint32_t)g << 8u) | ((uint32_t)b << 16u) |
@@ -99,13 +103,16 @@ static bool resources_init(kb_render_resources *r, unsigned width, unsigned heig
         0xf4f2e8,0xe4bd21,0x315bb5,0xc83c32,0x6c4297,0xe77924,0x278653,0x7c2025,
         0x202025,0xe4bd21,0x315bb5,0xc83c32,0x6c4297,0xe77924,0x278653,0x7c2025};
     kr3d_device_desc desc = {.struct_size=sizeof(desc), .max_meshes=4,
-        .max_textures=1, .max_materials=20, .max_width=width, .max_height=height};
+        .max_textures=1, .max_materials=24, .max_width=width, .max_height=height};
     kr3d_error error;
     unsigned i;
     if (!kr3d_device_create(&desc, &r->device, &error) ||
         !create_cube(r->device, &r->cube) || !create_sphere(r->device, &r->sphere) ||
         !create_material(r->device, rgba(20,94,62), &r->cloth) ||
-        !create_material(r->device, rgba(103,54,30), &r->wood)) return false;
+        !create_material(r->device, rgba(103,54,30), &r->wood) ||
+        !create_material(r->device, rgba(7,7,10), &r->pocket) ||
+        !create_material(r->device, rgba(240,225,137), &r->guide) ||
+        !create_material(r->device, rgba(188,139,73), &r->cue)) return false;
     for (i=0; i<KB_MAX_BALLS; ++i) {
         uint32_t c=colors[i];
         if (!create_material(r->device, rgba(c>>16u,(c>>8u)&255u,c&255u), &r->ball[i]))
@@ -124,12 +131,101 @@ static bool draw_scaled(kr3d_device *device, kr3d_mesh_handle mesh,
     return kr3d_draw(device,&draw,&error);
 }
 
+static bool draw_rotated(kr3d_device *d,kr3d_mesh_handle mesh,kr3d_material_handle mat,
+ float x,float y,float z,float sx,float sy,float sz,float angle) {
+    float qz=sinf(angle*.5f),qw=cosf(angle*.5f);
+    kr3d_draw_desc draw={.struct_size=sizeof(draw),.mesh=mesh,.material=mat,
+      .model=kr3d_mat4_mul(kr3d_mat4_translate((kr3d_vec3){x,y,z}),
+       kr3d_mat4_mul(kr3d_mat4_from_quat((kr3d_quat){0,0,qz,qw}),
+        kr3d_mat4_scale((kr3d_vec3){sx,sy,sz})))};
+    kr3d_error error; return kr3d_draw(d,&draw,&error);
+}
+
+static void rect(uint32_t *p,unsigned w,unsigned h,int x,int y,int rw,int rh,uint32_t c){
+ int xx,yy; for(yy=y;yy<y+rh;++yy)if(yy>=0&&yy<(int)h)for(xx=x;xx<x+rw;++xx)
+ if(xx>=0&&xx<(int)w)p[(unsigned)yy*w+(unsigned)xx]=c;
+}
+
+/* Deliberately tiny, high-contrast HUD font: 3 columns by 5 rows. */
+static uint16_t glyph(char c){
+ static const uint16_t num[10]={0x7b6f,0x2492,0x73e7,0x79e7,0x4bc9,0x79cf,0x7bcf,0x4927,0x7bef,0x79ef};
+ if(c>='0'&&c<='9')return num[c-'0'];
+ if(c>='a'&&c<='z')c=(char)(c-32);
+ switch(c){case'A':return 0x5bef;case'B':return 0x6bae;case'C':return 0x7247;case'D':return 0x6b6e;
+ case'E':return 0x73cf;case'F':return 0x13cf;case'G':return 0x7a47;case'H':return 0x5bed;case'I':return 0x7497;
+ case'J':return 0x3a49;case'K':return 0x5bad;case'L':return 0x7249;case'M':return 0x5ffd;case'N':return 0x5ffd;
+ case'O':return 0x7b6f;case'P':return 0x13ef;case'Q':return 0x6f6f;case'R':return 0x5bef;case'S':return 0x79cf;
+ case'T':return 0x2497;case'U':return 0x7b6d;case'V':return 0x2b6d;case'W':return 0x7fed;case'X':return 0x5aad;
+ case'Y':return 0x24ad;case'Z':return 0x73a7;case'-':return 0x01c0;default:return 0;}
+}
+static void label(uint32_t *p,unsigned w,unsigned h,int x,int y,const char *s,uint32_t c,int z){
+ for(;*s;++s,x+=4*z){uint16_t g=glyph(*s);int a,b;for(a=0;a<3;++a)for(b=0;b<5;++b)
+ if(g&(1u<<(b*3+a)))rect(p,w,h,x+a*z,y+b*z,z,z,c);}
+}
+static const char *foul_text(kb_foul f){switch(f){case KB_FOUL_NO_CONTACT:return"NO CONTACT";
+ case KB_FOUL_WRONG_FIRST_BALL:return"WRONG BALL";case KB_FOUL_NO_RAIL_OR_POCKET:return"NO RAIL";
+ case KB_FOUL_SCRATCH:return"SCRATCH";case KB_FOUL_ILLEGAL_BREAK:return"ILLEGAL BREAK";
+ case KB_FOUL_INVALID_AUTHORITY:return"INVALID SHOT";default:return"";}}
+static void hud(uint32_t *p,unsigned w,unsigned h,const kb_render_state *s){
+ char b[64];const kb_match*m=s?s->match:NULL;double power=s?s->power:0;int n;
+ if(power<0)power=0;
+ if(power>1)power=1;
+ n=(int)(power*116);
+ rect(p,w,h,0,0,(int)w,26,rgba(7,9,14));
+ if(m)snprintf(b,sizeof(b),"PLAYER %u  SHOT %u",m->current_player+1u,m->shot_number+1u);
+ else snprintf(b,sizeof(b),"KILIX BILLIARDS");
+ label(p,w,h,10,7,b,rgba(244,242,222),2);
+ rect(p,w,h,(int)w-132,7,120,13,rgba(38,42,48));rect(p,w,h,(int)w-130,9,n,9,
+ s&&s->charging?rgba(242,175,45):rgba(55,190,108));label(p,w,h,(int)w-128,11,"POWER",rgba(255,255,255),1);
+ if(s){snprintf(b,sizeof(b),"SPIN %d %d  POCKET %u",(int)(s->spin_x*9),(int)(s->spin_y*9),s->called_pocket+1u);label(p,w,h,10,(int)h-14,b,rgba(235,235,220),1);}
+ if(s&&s->show_controls)label(p,w,h,(int)w/2-118,(int)h-14,s->placing_cue?"ARROWS PLACE  ENTER CONFIRM  ESC PAUSE":"A D AIM  UP DOWN POWER  SPACE SHOOT  BRACKETS POCKET",rgba(225,225,212),1);
+ if(s&&s->status)label(p,w,h,10,33,s->status,rgba(255,220,80),1);
+ if(m&&m->last_resolution.foul){snprintf(b,sizeof(b),"FOUL %s",foul_text(m->last_resolution.foul));
+ rect(p,w,h,(int)w/2-80,33,160,18,rgba(105,22,27));label(p,w,h,(int)w/2-70,39,b,rgba(255,235,220),1);}
+ if(m&&m->phase==KB_PHASE_GAME_OVER){snprintf(b,sizeof(b),"PLAYER %u WINS",m->last_resolution.winner+1u);
+ rect(p,w,h,(int)w/2-110,(int)h/2-26,220,52,rgba(7,9,14));label(p,w,h,(int)w/2-82,(int)h/2-10,b,rgba(255,220,65),2);}
+ if(s&&s->placing_cue){rect(p,w,h,(int)w/2-112,58,224,24,rgba(16,60,92));
+ label(p,w,h,(int)w/2-94,66,"BALL IN HAND  PLACE CUE",rgba(235,247,255),1);}
+ if(s&&s->paused){rect(p,w,h,(int)w/2-90,(int)h/2-22,180,44,rgba(7,9,14));
+ label(p,w,h,(int)w/2-54,(int)h/2-12,"PAUSED",rgba(255,220,65),2);
+ label(p,w,h,(int)w/2-66,(int)h/2+8,"P OR ESC RESUME",rgba(240,240,225),1);}
+}
+
+static bool screen_point(kr3d_mat4 clip,kr3d_vec3 point,unsigned w,unsigned h,int *x,int *y){
+ kr3d_vec3 q;if(!x||!y||!kr3d_mat4_transform_point(clip,point,&q)||q.z<0||q.z>1||
+ q.x < -2.0f||q.x > 2.0f||q.y < -2.0f||q.y > 2.0f)return false;
+ *x=(int)((q.x*.5f+.5f)*(float)w);*y=(int)((.5f-q.y*.5f)*(float)h);return true;
+}
+
+static void called_pocket_marker(uint32_t *p,unsigned w,unsigned h,const kb_render_state *state,
+                                 kr3d_mat4 view,kr3d_mat4 projection){
+ static const float pockets[6][2]={{-.635f,-1.27f},{.635f,-1.27f},{-.635f,0},{.635f,0},{-.635f,1.27f},{.635f,1.27f}};
+ kr3d_mat4 clip;int x,y,xx,yy;unsigned pocket;if(!state)return;pocket=state->called_pocket;
+ if(pocket>=6)return;
+ clip=kr3d_mat4_mul(projection,view);
+ if(!screen_point(clip,(kr3d_vec3){pockets[pocket][0],pockets[pocket][1],.08f},w,h,&x,&y))return;
+ for(yy=-10;yy<=10;++yy)for(xx=-10;xx<=10;++xx){int d=xx*xx+yy*yy;
+   if(d>=64&&d<=100)rect(p,w,h,x+xx,y+yy,1,1,rgba(255,205,48));}
+}
+
+static void ball_badges(uint32_t *p,unsigned w,unsigned h,const kb_physics_world *world,
+                         kr3d_mat4 view,kr3d_mat4 projection){
+ kr3d_mat4 clip=kr3d_mat4_mul(projection,view);unsigned i;
+ for(i=1;i<KB_MAX_BALLS;++i)if(world->balls[i].active&&!world->balls[i].pocketed){
+   int x,y,xx,yy;char b[3];
+   if(!screen_point(clip,(kr3d_vec3){(float)world->balls[i].position.x,
+      (float)world->balls[i].position.y,(float)(world->balls[i].position.z+world->profile.ball_radius*.55)},w,h,&x,&y))continue;
+   for(yy=-5;yy<=5;++yy)for(xx=-5;xx<=5;++xx)if(xx*xx+yy*yy<=25)rect(p,w,h,x+xx,y+yy,1,1,rgba(247,245,230));
+   snprintf(b,sizeof(b),"%u",i);label(p,w,h,x-(i>9?3:1),y-2,b,rgba(10,10,14),1);
+ }
+}
+
 static bool write_ppm(const char *path, const uint32_t *pixels,
                       unsigned width, unsigned height) {
-    FILE *file = fopen(path,"wb"); unsigned i;
+    FILE *file = fopen(path,"wb"); size_t i,count=(size_t)width*height;
     if (file == NULL) return false;
     if (fprintf(file,"P6\n%u %u\n255\n",width,height) < 0) { fclose(file); return false; }
-    for (i=0; i<width*height; ++i) {
+    for (i=0; i<count; ++i) {
         unsigned char rgb[3]={(unsigned char)pixels[i],(unsigned char)(pixels[i]>>8u),
                               (unsigned char)(pixels[i]>>16u)};
         if (fwrite(rgb,1,3,file)!=3) { fclose(file); return false; }
@@ -137,39 +233,63 @@ static bool write_ppm(const char *path, const uint32_t *pixels,
     return fclose(file)==0;
 }
 
-bool kb_render_table_rgba(const kb_physics_world *world, uint32_t *color,
-                          float *depth, unsigned width, unsigned height) {
-    kb_render_resources r={0}; kr3d_frame_desc frame={0}; kr3d_frame_result result={0};
+kb_renderer *kb_renderer_create(unsigned max_width,unsigned max_height){
+    kb_renderer *r;if(max_width<64||max_height<64||max_width>(unsigned)INT_MAX||
+      max_height>(unsigned)INT_MAX||(size_t)max_width>SIZE_MAX/(size_t)max_height)return NULL;
+    r=calloc(1,sizeof(*r));
+    if(r==NULL)return NULL;
+    r->max_width=max_width;r->max_height=max_height;
+    if(!resources_init(&r->resources,max_width,max_height)){if(r->resources.device)kr3d_device_destroy(r->resources.device);free(r);return NULL;}return r;
+}
+void kb_renderer_destroy(kb_renderer *r){if(r){if(r->resources.device)kr3d_device_destroy(r->resources.device);free(r);}}
+
+bool kb_renderer_draw(kb_renderer *renderer,const kb_physics_world *world,const kb_render_state *state,
+                          uint32_t *color,float *depth,unsigned width,unsigned height) {
+    kb_render_resources *r; kr3d_frame_desc frame={0}; kr3d_frame_result result={0};
     kr3d_mat4 view, projection; kr3d_error error; unsigned i; bool ok=false;
-    if (world==NULL || color==NULL || depth==NULL || width<64 || height<64 ||
-        !resources_init(&r,width,height)) goto done;
-    if (!kr3d_mat4_look_at((kr3d_vec3){1.65f,-2.15f,1.65f},(kr3d_vec3){0,0,0},
+    kr3d_vec3 eye;
+    if(renderer==NULL||world==NULL||color==NULL||depth==NULL||width<64||height<64||width>renderer->max_width||height>renderer->max_height)return false;
+    r=&renderer->resources;eye=state&&state->camera==KB_RENDER_CAMERA_OVERHEAD?(kr3d_vec3){0,-0.01f,3.25f}:(kr3d_vec3){1.65f,-2.15f,1.65f};
+    if (!kr3d_mat4_look_at(eye,(kr3d_vec3){0,0,0},
                            (kr3d_vec3){0,0,1},&view) ||
         !kr3d_mat4_perspective(0.78f,(float)width/(float)height,0.05f,20.0f,&projection)) goto done;
     frame=(kr3d_frame_desc){.struct_size=sizeof(frame),.width=width,.height=height,
         .color=color,.depth=depth,
         .clear_rgba=rgba(14,13,20),.view=view,.projection=projection,
         .light_direction={-0.4f,-0.6f,-1.0f},.ambient=0.35f,.directional=0.85f};
-    if (!kr3d_frame_begin(r.device,&frame,&error)) goto done;
-    if (!draw_scaled(r.device,r.cube,r.wood,0,0,-0.07f,0.82f,1.46f,0.09f) ||
-        !draw_scaled(r.device,r.cube,r.cloth,0,0,0,0.635f,1.27f,0.012f) ||
-        !draw_scaled(r.device,r.cube,r.wood,-0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
-        !draw_scaled(r.device,r.cube,r.wood,0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
-        !draw_scaled(r.device,r.cube,r.wood,0,-1.34f,0.06f,0.70f,0.05f,0.08f) ||
-        !draw_scaled(r.device,r.cube,r.wood,0,1.34f,0.06f,0.70f,0.05f,0.08f)) goto done;
+    if (!kr3d_frame_begin(r->device,&frame,&error)) goto done;
+    if (!draw_scaled(r->device,r->cube,r->wood,0,0,-0.07f,0.82f,1.46f,0.09f) ||
+        !draw_scaled(r->device,r->cube,r->cloth,0,0,0,0.635f,1.27f,0.012f) ||
+        !draw_scaled(r->device,r->cube,r->wood,-0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
+        !draw_scaled(r->device,r->cube,r->wood,0.70f,0,0.06f,0.06f,1.40f,0.08f) ||
+        !draw_scaled(r->device,r->cube,r->wood,0,-1.34f,0.06f,0.70f,0.05f,0.08f) ||
+        !draw_scaled(r->device,r->cube,r->wood,0,1.34f,0.06f,0.70f,0.05f,0.08f)) goto done;
+    {static const float p[6][2]={{-.635f,-1.27f},{.635f,-1.27f},{-.635f,0},{.635f,0},{-.635f,1.27f},{.635f,1.27f}};
+     for(i=0;i<6;++i)if(!draw_scaled(r->device,r->sphere,r->pocket,p[i][0],p[i][1],-.025f,.085f,.085f,.035f))goto done;}
+    if(state&&world->balls[0].active&&!world->balls[0].pocketed&&(!state->match||state->match->phase!=KB_PHASE_SHOT_IN_MOTION)){
+      float a=(float)(state->aim_turns*2*KB_PI_F),x=(float)world->balls[0].position.x,y=(float)world->balls[0].position.y,dx=cosf(a),dy=sinf(a);
+      if((state->show_aim_guide&&!draw_rotated(r->device,r->cube,r->guide,x+dx*.45f,y+dy*.45f,.035f,.45f,.005f,.005f,a))||
+         !draw_rotated(r->device,r->cube,r->cue,x-dx*.38f,y-dy*.38f,.07f,.31f,.012f,.012f,a))goto done;}
     for(i=0;i<KB_MAX_BALLS;++i) if(world->balls[i].active&&!world->balls[i].pocketed) {
         float radius=(float)world->profile.ball_radius;
-        if(!draw_scaled(r.device,r.sphere,r.ball[i],(float)world->balls[i].position.x,
+        if(!draw_scaled(r->device,r->sphere,r->ball[i],(float)world->balls[i].position.x,
                         (float)world->balls[i].position.y,(float)world->balls[i].position.z,
                         radius,radius,radius)) goto done;
     }
     result.struct_size=sizeof(result);
-    if(!kr3d_frame_end(r.device,&result,&error)) goto done;
+    if(!kr3d_frame_end(r->device,&result,&error)) goto done;
     ok=result.color==color && result.depth==depth;
+    if(ok){ball_badges(color,width,height,world,view,projection);
+           called_pocket_marker(color,width,height,state,view,projection);hud(color,width,height,state);}
 done:
-    if(r.device) kr3d_device_destroy(r.device);
     return ok;
 }
+
+
+bool kb_render_table_state_rgba(const kb_physics_world *world,const kb_render_state *state,uint32_t *color,float *depth,unsigned width,unsigned height){
+ kb_renderer*r=kb_renderer_create(width,height);bool ok;if(!r)return false;ok=kb_renderer_draw(r,world,state,color,depth,width,height);kb_renderer_destroy(r);return ok;}
+bool kb_render_table_rgba(const kb_physics_world *world,uint32_t *color,float *depth,unsigned width,unsigned height){
+ return kb_render_table_state_rgba(world,NULL,color,depth,width,height);}
 
 bool kb_render_table_ppm(const kb_physics_world *world, const char *path,
                          unsigned width, unsigned height) {
