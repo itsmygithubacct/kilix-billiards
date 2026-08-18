@@ -6,7 +6,10 @@
 static void usage(FILE *stream) {
     fputs("usage: kilix-billiards [--practice|--match] [--backend auto|gl|scalar]\n"
           "       kilix-billiards [--help|--version|--rules-test|"
-          "--selftest SEED SHOTS|--render-test OUTPUT.ppm]\n", stream);
+          "--selftest SEED SHOTS|--render-test OUTPUT.ppm]\n"
+          "       kilix-billiards --physics-profile PATH\n"
+          "       kilix-billiards --simulate-shot SEED AIM,POWER,TIP_X,TIP_Y,ELEVATION\n"
+          "       kilix-billiards --verify-replay PATH | --asset-check\n", stream);
 }
 
 int main(int argc, char **argv) {

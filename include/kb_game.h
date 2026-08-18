@@ -8,6 +8,8 @@
 #include <stdint.h>
 
 bool kb_game_begin(kb_physics_world *world, kb_match *match, uint64_t seed);
+bool kb_game_begin_profile(kb_physics_world *world, kb_match *match,
+                           uint64_t seed,const kb_physics_profile *profile);
 bool kb_game_apply_shot(kb_physics_world *world, kb_match *match,
                         const kb_shot_command_v1 *command);
 bool kb_game_apply_called_shot(kb_physics_world *world, kb_match *match,
@@ -28,5 +30,6 @@ bool kb_game_replay_verify(const kb_replay *replay,
                            kb_match *final_match, uint32_t max_ticks,
                            uint32_t *failed_record);
 int kb_terminal_run(bool practice);
+int kb_terminal_run_profile(bool practice,const kb_physics_profile *profile);
 
 #endif
