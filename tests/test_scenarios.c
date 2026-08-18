@@ -1,5 +1,6 @@
 #include "kb_game.h"
 #include "kb_profile.h"
+#include "kb_table.h"
 
 #include <assert.h>
 #include <errno.h>
@@ -9,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define FIXTURE_COUNT 9u
+#define FIXTURE_COUNT 19u
 #define MAX_TICKS (KB_PHYSICS_HZ * 30u)
 
 typedef struct fixture {
@@ -91,16 +92,21 @@ static bool setup(const fixture *f,kb_physics_world *world,kb_match *match) {
 }
 
 static bool run(const fixture *f,bool report) {
-    kb_physics_world world;kb_match match;unsigned contacts=0,cushions=0,pockets=0;
+    kb_physics_world world;kb_match match;unsigned contacts=0,cushions=0,pockets=0;bool qualitative=true;
     {kb_physics_profile p=kb_physics_default_profile();if(f->profile_id!=kb_physics_profile_hash(&p))return false;}
-    if(strcmp(f->setup,"rules-legal-break")==0){kb_physics_profile p=kb_physics_default_profile();kb_physics_world_init(&world,&p);kb_match_init(&match,f->seed);assert(kb_match_transition(&match,KB_PHASE_BREAK_AIM));if(!kb_match_begin_shot(&match,f->called_pocket))return false;{kb_journal_event contact={1,0,KB_JOURNAL_EVENT_BALL_CONTACT,0,1};if(!kb_match_record_event(&match,contact))return false;}for(uint8_t ball=1;ball<=4;++ball){kb_journal_event cushion={(uint32_t)ball+1u,0,KB_JOURNAL_EVENT_CUSHION,ball,0};if(!kb_match_record_event(&match,cushion))return false;}if(!kb_match_finish_shot(&match))return false;}
+    if(strcmp(f->setup,"untouched-rack")==0){uint8_t a[15],b[15];bool seen[16]={0};kb_physics_profile p=kb_physics_default_profile();kb_physics_world_init(&world,&p);kb_match_init(&match,f->seed);kb_rack_order(f->seed,a);kb_rack_order(f->seed,b);qualitative=memcmp(a,b,sizeof a)==0&&a[0]==1&&a[4]==8;for(unsigned i=0;i<15;++i)qualitative=qualitative&&a[i]>=1&&a[i]<=15&&!seen[a[i]],seen[a[i]]=true;}
+    else if(strcmp(f->setup,"rules-legal-break")==0||strcmp(f->setup,"rules-illegal-break")==0){kb_physics_profile p=kb_physics_default_profile();kb_physics_world_init(&world,&p);kb_match_init(&match,f->seed);assert(kb_match_transition(&match,KB_PHASE_BREAK_AIM));if(!kb_match_begin_shot(&match,f->called_pocket))return false;{kb_journal_event contact={1,0,KB_JOURNAL_EVENT_BALL_CONTACT,0,1};if(!kb_match_record_event(&match,contact))return false;}unsigned rails=strcmp(f->setup,"rules-legal-break")==0?4u:1u;for(uint8_t ball=1;ball<=rails;++ball){kb_journal_event cushion={(uint32_t)ball+1u,0,KB_JOURNAL_EVENT_CUSHION,ball,0};if(!kb_match_record_event(&match,cushion))return false;}if(!kb_match_finish_shot(&match))return false;}
     else if(strcmp(f->setup,"rules-called-eight")==0){kb_physics_profile p=kb_physics_default_profile();kb_physics_world_init(&world,&p);aim_match(&match,f->seed);match.group[0]=KB_GROUP_SOLIDS;match.group[1]=KB_GROUP_STRIPES;match.pocketed_mask=UINT16_C(0x00fe);match.shot_number=8;if(!kb_match_begin_shot(&match,f->called_pocket))return false;{kb_journal_event contact={1,0,KB_JOURNAL_EVENT_BALL_CONTACT,0,8},pocket={2,0,KB_JOURNAL_EVENT_POCKET,8,f->called_pocket};if(!kb_match_record_event(&match,contact)||!kb_match_record_event(&match,pocket)||!kb_match_finish_shot(&match))return false;}}
+    else if(strncmp(f->setup,"rules-",6)==0){kb_physics_profile p=kb_physics_default_profile();kb_physics_world_init(&world,&p);aim_match(&match,f->seed);if(strcmp(f->setup,"rules-group-assignment")&&strcmp(f->setup,"rules-bih")){match.group[0]=KB_GROUP_SOLIDS;match.group[1]=KB_GROUP_STRIPES;}if(strcmp(f->setup,"rules-early-eight")==0)match.shot_number=2;if(!kb_match_begin_shot(&match,f->called_pocket))return false;
+      if(strcmp(f->setup,"rules-bih")==0){double xy[KB_BALL_COUNT][2]={{0}};xy[1][0]=.2;qualitative=kb_ball_in_hand_position_valid(0,0,.028575,.635,1.27,xy,2)&&!kb_ball_in_hand_position_valid(.2,0,.028575,.635,1.27,xy,2);match.phase=KB_PHASE_BALL_IN_HAND;if(!kb_match_place_cue_ball(&match))return false;}
+      else{uint8_t first=strcmp(f->setup,"rules-wrong-first")==0?10u:strcmp(f->setup,"rules-early-eight")==0?8u:3u;kb_journal_event contact={1,0,KB_JOURNAL_EVENT_BALL_CONTACT,0,first};if(!kb_match_record_event(&match,contact))return false;if(strcmp(f->setup,"rules-no-rail")!=0){kb_journal_event next={2,0,strcmp(f->setup,"rules-group-assignment")==0||strcmp(f->setup,"rules-early-eight")==0?KB_JOURNAL_EVENT_POCKET:KB_JOURNAL_EVENT_CUSHION,first,strcmp(f->setup,"rules-early-eight")==0?f->called_pocket:0};if(!kb_match_record_event(&match,next))return false;}if(!kb_match_finish_shot(&match))return false;}}
+    else if(strcmp(f->setup,"jaw-rattle")==0||strcmp(f->setup,"clean-pocket")==0||strcmp(f->setup,"simultaneous-order")==0){kb_physics_profile p=kb_physics_default_profile();double r=p.ball_radius;kb_physics_world_init(&world,&p);aim_match(&match,f->seed);if(strcmp(f->setup,"jaw-rattle")==0){kb_table_jaw jaw;if(!kb_table_cushion_jaw(5,p.table_half_width,p.table_half_length,p.pocket_radius,&jaw))return false;kb_physics_ball_set(&world,3,(kb_vec3){jaw.x+.15,jaw.y,r});world.balls[3].linear_velocity.x=-3;for(unsigned i=0;i<30&&world.balls[3].active;++i)if(!kb_physics_step(&world))return false;qualitative=world.balls[3].active&&!world.balls[3].pocketed&&world.balls[3].linear_velocity.x>0;}else if(strcmp(f->setup,"clean-pocket")==0){kb_physics_ball_set(&world,5,(kb_vec3){.40,-.012,r});world.balls[5].linear_velocity=(kb_vec3){1.5,.04,0};for(unsigned i=0;i<80&&world.balls[5].active;++i)if(!kb_physics_step(&world))return false;qualitative=world.balls[5].pocketed;}else{kb_physics_ball_set(&world,0,(kb_vec3){-.06,0,r});kb_physics_ball_set(&world,1,(kb_vec3){0,0,r});kb_physics_ball_set(&world,2,(kb_vec3){.06,0,r});world.balls[0].linear_velocity.x=1;world.balls[2].linear_velocity.x=-1;if(!kb_physics_step(&world))return false;qualitative=world.event_count>=2&&world.events[0].ball_a==0&&world.events[1].ball_a==1;}}
     else if(!setup(f,&world,&match)||!kb_game_apply_called_shot(&world,&match,&f->command,f->called_pocket)||
             !kb_game_simulate_until_sleep(&world,&match,MAX_TICKS))return false;
     for(uint16_t i=0;i<match.journal.event_count;++i){uint8_t kind=match.journal.events[i].kind;if(kind==KB_JOURNAL_EVENT_BALL_CONTACT)++contacts;else if(kind==KB_JOURNAL_EVENT_CUSHION)++cushions;else if(kind==KB_JOURNAL_EVENT_POCKET)++pockets;}
     uint64_t hash=kb_game_authority_hash(&world,&match);
     if(report)printf("%s hash=%016" PRIx64 " foul=%u first=%u mask=%04x game=%u winner=%u contacts=%u cushions=%u pockets=%u cue=(%.9f,%.9f)\n",f->name,hash,(unsigned)match.last_resolution.foul,(unsigned)match.journal.first_object,match.last_resolution.pocketed_mask,match.last_resolution.game_over?1u:0u,(unsigned)match.last_resolution.winner,contacts,cushions,pockets,world.balls[0].position.x,world.balls[0].position.y);
-    bool qualitative=true;
+    if(!qualitative)return false;
     if(strcmp(f->setup,"combination")==0)qualitative=world.balls[2].position.y>0.01;
     else if(strcmp(f->setup,"grazing")==0)qualitative=fabs(world.balls[1].position.x)>0.01;
     else if(strcmp(f->setup,"side-spin-cushion")==0)qualitative=fabs(world.balls[0].position.y-.20)>0.10;
@@ -111,4 +117,4 @@ static bool run(const fixture *f,bool report) {
       world.balls[0].position.x>=f->cue_x_min&&world.balls[0].position.x<=f->cue_x_max;
 }
 
-int main(void){static const char*names[]={"straight-stop","straight-follow","straight-draw","grazing","combination","side-spin-cushion","legal-break","scratch","called-eight-finish"};unsigned failed=0;for(size_t i=0;i<FIXTURE_COUNT;++i){char path[160];fixture f;assert(snprintf(path,sizeof path,"tests/fixtures/%s.kbs",names[i])>0);if(!load_fixture(path,&f)||!run(&f,true))++failed;}if(failed){fprintf(stderr,"%u scenario fixtures failed\n",failed);return 1;}puts("scenario fixtures passed");return 0;}
+int main(void){static const char*names[]={"straight-stop","straight-follow","straight-draw","grazing","combination","side-spin-cushion","legal-break","scratch","called-eight-finish","untouched-rack","illegal-break","jaw-rattle","clean-pocket","group-assignment","wrong-first","no-rail","bih-reject-accept","early-eight-loss","simultaneous-order"};unsigned failed=0;for(size_t i=0;i<FIXTURE_COUNT;++i){char path[160];fixture f;assert(snprintf(path,sizeof path,"tests/fixtures/%s.kbs",names[i])>0);if(!load_fixture(path,&f)||!run(&f,true))++failed;}if(failed){fprintf(stderr,"%u scenario fixtures failed\n",failed);return 1;}puts("scenario fixtures passed");return 0;}
