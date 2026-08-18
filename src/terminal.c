@@ -10,6 +10,7 @@
 #include "kb_profile.h"
 #include "kb_render.h"
 #include "kb_ui.h"
+#include "kb_input_adapter.h"
 #include "kilix_game_audio.h"
 #include "kilix_game_runtime.h"
 
@@ -18,6 +19,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 typedef struct kb_live_game {
     kb_physics_world world;
@@ -49,6 +51,7 @@ typedef struct kb_live_game {
     kb_audio_runtime_diagnostics audio_diagnostics;
     bool audio_diagnostics_reported;
     kb_notice notice;
+    kb_input_adapter input;
     char status[96];
 } kb_live_game;
 
@@ -114,6 +117,7 @@ static bool live_start(kilix_game_host *host,void *user) {
     if(pixel_height<64)pixel_height=400;
     game->aim=0.25; game->power=0.25;
     kb_controller_init(&game->controller);
+    kb_input_adapter_init(&game->input);
     kb_pointer_init(&game->pointer);
     kb_pointer_set_table_bounds(&game->pointer,game->content.physics.table_half_width,
                                 game->content.physics.table_half_length);
@@ -178,7 +182,7 @@ static void move_cue(kb_live_game *game,double dx,double dy) {
 
 static void live_event(kilix_game_host *host,void *user,const kittyin_event *event) {
     kb_live_game *game=user; const kittykb_event *key;kb_ui_command ui_command;
-    if(event->kind==KITTYIN_EVENT_FOCUS&&!event->data.focus.focused){kb_controller_focus_lost(&game->controller,&game->match);kb_pointer_focus_lost(&game->pointer);return;}
+    if(event->kind==KITTYIN_EVENT_FOCUS&&!event->data.focus.focused){kittyin_action_event released[KB_INPUT_EVENT_CAPACITY];(void)kb_input_adapter_release_all(&game->input,released,KB_INPUT_EVENT_CAPACITY);kb_controller_focus_lost(&game->controller,&game->match);kb_pointer_focus_lost(&game->pointer);return;}
     if(event->kind==KITTYIN_EVENT_MOUSE){const kittyin_mouse_event*m=&event->data.mouse;double px,py;bool interactive=!game->controller.help&&!game->controller.settings&&!game->shot_active&&!game->placing_cue&&game->match.phase!=KB_PHASE_PAUSED;
         if(!kb_pointer_local_coordinates(m->x,m->y,kittyts_origin_x(kilix_game_host_terminal(host)),kittyts_origin_y(kilix_game_host_terminal(host)),game->width,game->height,&px,&py))return;
         if(!interactive){kb_pointer_focus_lost(&game->pointer);game->pointer.x=px;game->pointer.y=py;game->pointer.visible=true;return;}
@@ -251,7 +255,17 @@ static void live_event(kilix_game_host *host,void *user,const kittyin_event *eve
 }
 
 static bool live_step(kilix_game_host *host,void *user,double step_seconds) {
-    kb_live_game *game=user; (void)host;
+    kb_live_game *game=user; kittyin_action_event actions[KB_INPUT_EVENT_CAPACITY];size_t count,i;
+    struct timespec monotonic={0};int64_t now_ms=0;
+    if(clock_gettime(CLOCK_MONOTONIC,&monotonic)==0)now_ms=(int64_t)monotonic.tv_sec*1000+monotonic.tv_nsec/1000000;
+    count=kb_input_adapter_poll(&game->input,now_ms,actions,KB_INPUT_EVENT_CAPACITY);
+    {double value=step_seconds*1000.0;uint32_t elapsed=value>(double)UINT32_MAX?UINT32_MAX:(uint32_t)(value+.5);
+     count+=kb_input_adapter_advance(&game->input,elapsed,actions+count,KB_INPUT_EVENT_CAPACITY-count);}
+    for(i=0;i<count;++i){kittyin_event synthetic={0};uint32_t key=kb_input_action_key((kb_action)actions[i].action);if(!key)continue;
+        synthetic.kind=KITTYIN_EVENT_KEY;synthetic.data.key.key=key;
+        synthetic.data.key.action=actions[i].phase==KITTYIN_ACTION_RELEASE?KITTYKB_ACTION_RELEASE:
+            actions[i].phase==KITTYIN_ACTION_REPEAT?KITTYKB_ACTION_REPEAT:KITTYKB_ACTION_PRESS;
+        live_event(host,user,&synthetic);}
     {double ms=step_seconds*1000.0;uint32_t elapsed=ms>=(double)UINT32_MAX?UINT32_MAX:(uint32_t)(ms+.5);kb_notice_tick(&game->notice,elapsed);}
     if(game->match.phase==KB_PHASE_PAUSED||game->controller.help||game->controller.settings)return true;
     if(game->audio_ready)kilix_game_audio_update(&game->audio,(float)step_seconds);
@@ -311,6 +325,7 @@ static bool live_render(kilix_game_host *host,void *user,double alpha) {
 
 static void live_stop(kilix_game_host *host,void *user) {
     kb_live_game *game=user; (void)host;(void)save_match(game);(void)save_settings(game);
+    kb_input_adapter_close(&game->input);
     if(game->audio_ready)kilix_game_audio_shutdown(&game->audio);
     if(game->match_store_ready)kilixstate_store_close(&game->match_store);
     if(game->settings_store_ready)kilixstate_store_close(&game->settings_store);

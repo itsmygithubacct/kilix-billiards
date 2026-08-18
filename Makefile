@@ -64,7 +64,7 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_notice \
+TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules test_scenarios

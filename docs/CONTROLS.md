@@ -30,6 +30,32 @@ Kilix Billiards is fully playable from the keyboard and supports direct mouse ai
 | `Z` | Open keyboard settings (volume, UI scale, contrast, and motion) |
 | `R` | Re-rack in practice, or after game over |
 
+## Gamepad
+
+Linux gamepads are discovered while either renderer is running. The same
+semantic action map, dead zone, held-repeat clock, and disconnect release path
+is used by both keyboard and gamepad input. The default layout follows the
+Linux joystick button/axis convention:
+
+| Gamepad control | Action |
+| --- | --- |
+| Left stick left / right | Rotate the cue |
+| Left stick up / down | Increase / decrease power |
+| Right stick | Orbit the camera |
+| D-pad | Apply spin |
+| A (hold/release) | Charge and take the shot; confirm ball placement |
+| B | Back/close a modal |
+| X | Spin modifier |
+| Y | Toggle overhead camera |
+| Left / right shoulder | Previous / next called pocket |
+| Select | Help |
+| Start | Pause/resume |
+| Right-stick button | Fine aim |
+
+The axis dead zone is 8000 joystick units. Held directional controls repeat
+after 350 ms and every 90 ms thereafter. Unplugging a controller, losing
+focus, or closing the game releases every held action, including shot charge.
+
 The aiming line is a guide, not a promised trajectory. Spin, cushions, object
 ball contacts, and table friction all affect the final path. During ball in
 hand, use the arrow keys to position the cue ball and Enter to confirm only when the
