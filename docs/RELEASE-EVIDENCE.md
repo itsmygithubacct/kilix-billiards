@@ -188,3 +188,33 @@ visual review; the production Mesa GL scene test also passed with submit p95
 named scene, so these results must not be represented as the required paired
 contact sheet. Release-GPU work p95, input-to-visible latency, public recursive
 provider availability, and release authority also remain separate Gate F items.
+
+## Final 60 Hz frame-work and input-to-visible qualification
+
+On 2026-08-18, game revision `1abe1e7` with SDK provider `569fd00` was
+qualified through host revision `b4c4987` and nested Kitty revision `5943174`
+on the NV166 release GPU at a negotiated 1280x720 and 60 Hz. A fresh Kitty
+process and shared GPU host used the same private `KILIX_SESSION_HOME`; the
+capture trace reported producer transform 0 and continuous DMA-BUF
+ready/lease/ack progression. The user-facing window and retained asymmetric
+screenshot showed an upright, unmirrored HUD and the expected table direction.
+
+Frame work was measured by the game's `KILIX_GPU_FRAME_TRACE` interval around
+the production GL scene draw and diagnostic swap. The longest steady 60 Hz
+block after activation contained frames 177--398: 222 samples over 3.677225403
+seconds (60.0997 Hz). Using nearest-rank p95 over those raw `work_ns` values,
+GPU frame work p95 was **0.831021 ms**.
+
+Input latency used the host's monotonic injection timestamp and the first
+subsequent capture ACK, which is emitted only after Kitty completes the
+DMA-BUF import/copy. The isolated `g` key press was injected at
+1022127789340015 ns; ACK 120 completed at 1022127803810868 ns, for
+**14.470853 ms injection-to-visible-import latency**. This is an end-to-end
+completion measurement, not an FPS proxy.
+
+Bounded raw evidence is retained under
+`~/.local/gpu_terminal/kilix/state/gate-f-20260818-qualified-final/`:
+`game-frame-work.raw.log` SHA-256 `4799f317771f382ab64d7308cd96051dcd5ed5cad64402b1362188d60651e993`,
+`apprun-input.raw.log` `79c091b3024c579b3cf361a43cc7eb69c377a5a6918c918b1dc115ad7eb59672`,
+`capture-lease-ack.raw.log` `da0b939b5979e1140c66b7192922c5ea0ce20658da4856a2e5f9b46c7c19a55f`,
+and `orientation.png` `6ea439cba977a03135efaccebbfab11ca6c8e19b57e3732f55b0f5387d4246b0`.
