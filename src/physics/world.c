@@ -122,6 +122,10 @@ static size_t candidates(kb_physics_world *w,double max,contact *cs,size_t cap) 
     double xl=w->profile.table_half_width-w->profile.ball_radius;
     double yl=w->profile.table_half_length-w->profile.ball_radius;
     for(uint8_t i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active){kb_ball*b=&w->balls[i];double t;
+      if(b->position.x < -xl && !wall_has_mouth(w,0,b,0)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,0,0,{1,0,0}};
+      if(b->position.x >  xl && !wall_has_mouth(w,1,b,0)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,1,0,{-1,0,0}};
+      if(b->position.y < -yl && !wall_has_mouth(w,2,b,0)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,2,0,{0,1,0}};
+      if(b->position.y >  yl && !wall_has_mouth(w,3,b,0)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,3,0,{0,-1,0}};
 #define WALL(COND,DIST,VEL,ID,NX,NY) do{if((COND)){t=(DIST)/(VEL);if(t>=-eps&&t<=max+eps&&!wall_has_mouth(w,ID,b,t)&&n<cap)cs[n++]=(contact){CONTACT_CUSHION,i,ID,t<0?0:t,{NX,NY,0}};}}while(0)
       WALL(b->linear_velocity.x<0,-xl-b->position.x,b->linear_velocity.x,0,1,0);
       WALL(b->linear_velocity.x>0, xl-b->position.x,b->linear_velocity.x,1,-1,0);
@@ -151,7 +155,10 @@ static double resolve_ball(kb_physics_world*w,uint8_t ia,uint8_t ib) {
     a->sleep_ticks=b->sleep_ticks=0;return j;
 }
 
-static double resolve_wall(kb_physics_world*w,contact*c){kb_ball*b=&w->balls[c->a];double vn=dot(b->linear_velocity,c->n);if(vn>=0)return 0;
+static double resolve_wall(kb_physics_world*w,contact*c){kb_ball*b=&w->balls[c->a];double xl=w->profile.table_half_width-w->profile.ball_radius,yl=w->profile.table_half_length-w->profile.ball_radius;
+    if(c->b==0&&b->position.x < -xl)b->position.x=-xl;else if(c->b==1&&b->position.x>xl)b->position.x=xl;
+    else if(c->b==2&&b->position.y < -yl)b->position.y=-yl;else if(c->b==3&&b->position.y>yl)b->position.y=yl;
+    double vn=dot(b->linear_velocity,c->n);if(vn>=0)return 0;
     double j=-(1+w->profile.cushion_restitution)*vn*w->profile.ball_mass;b->linear_velocity=add(b->linear_velocity,mul(c->n,j/w->profile.ball_mass));b->sleep_ticks=0;return j;}
 
 static void cloth(kb_physics_world*w,double dt) {
@@ -190,7 +197,7 @@ bool kb_physics_step(kb_physics_world*w){if(!w||!kb_physics_world_valid(w))retur
 }
 
 bool kb_physics_world_valid(const kb_physics_world*w){if(!w||!kb_physics_profile_valid(&w->profile)||w->event_count>KB_MAX_EVENTS)return false;
- for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];if(b->id!=i||!finite3(b->position)||!finite3(b->linear_velocity)||!finite3(b->angular_velocity)||!isfinite(b->orientation.x)||!isfinite(b->orientation.y)||!isfinite(b->orientation.z)||!isfinite(b->orientation.w)||b->position.z<0)return false;if(b->active&&b->pocketed)return false;}return true;}
+ for(unsigned i=0;i<KB_MAX_BALLS;++i){const kb_ball*b=&w->balls[i];if(b->id!=i||!finite3(b->position)||!finite3(b->linear_velocity)||!finite3(b->angular_velocity)||!isfinite(b->orientation.x)||!isfinite(b->orientation.y)||!isfinite(b->orientation.z)||!isfinite(b->orientation.w)||b->position.z<0)return false;if(b->active&&(b->pocketed||fabs(b->position.x)>w->profile.table_half_width+w->profile.pocket_radius||fabs(b->position.y)>w->profile.table_half_length+w->profile.pocket_radius))return false;}return true;}
 bool kb_physics_all_sleeping(const kb_physics_world*w){if(!w)return true;for(unsigned i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active&&(dot(w->balls[i].linear_velocity,w->balls[i].linear_velocity)>0||dot(w->balls[i].angular_velocity,w->balls[i].angular_velocity)>0))return false;return true;}
 double kb_physics_kinetic_energy(const kb_physics_world*w){if(!w)return 0;double e=0,m=w->profile.ball_mass,I=.4*m*w->profile.ball_radius*w->profile.ball_radius;for(unsigned i=0;i<KB_MAX_BALLS;++i)if(w->balls[i].active)e+=.5*m*dot(w->balls[i].linear_velocity,w->balls[i].linear_velocity)+.5*I*dot(w->balls[i].angular_velocity,w->balls[i].angular_velocity);return e;}
 

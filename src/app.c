@@ -94,15 +94,24 @@ static int run_selftest(uint64_t seed,uint32_t shots) {
     kb_physics_world world; kb_match match; uint32_t shot;
     uint64_t rng=seed, combined=UINT64_C(1469598103934665603);
     for(shot=0;shot<shots;++shot) {
-        kb_shot_command_v1 command;
-        if(!kb_game_begin(&world,&match,random_next(&rng))) return 1;
+        kb_shot_command_v1 command;uint64_t rack_seed=random_next(&rng);
+        if(!kb_game_begin(&world,&match,rack_seed)) {
+            fprintf(stderr,"selftest shot=%" PRIu32 " rack=%" PRIu64 " begin failed\n",shot,rack_seed);return 1;
+        }
         command=(kb_shot_command_v1){.aim_turns=(uint16_t)random_next(&rng),
             .power=(uint16_t)(18000u+(random_next(&rng)%42000u)),
             .tip_x=(int16_t)((int)(random_next(&rng)%20001u)-10000),
             .tip_y=(int16_t)((int)(random_next(&rng)%20001u)-10000),.elevation=0};
-        if(!kb_game_apply_shot(&world,&match,&command)||
-           !kb_game_simulate_until_sleep(&world,&match,KB_PHYSICS_HZ*30u)||
-           !kb_physics_world_valid(&world)) return 1;
+        if(!kb_game_apply_shot(&world,&match,&command)){
+            fprintf(stderr,"selftest shot=%" PRIu32 " rack=%" PRIu64 " apply failed\n",shot,rack_seed);return 1;}
+        if(!kb_game_simulate_until_sleep(&world,&match,KB_PHYSICS_HZ*30u)){
+            unsigned ball_index;
+            fprintf(stderr,"selftest shot=%" PRIu32 " rack=%" PRIu64 " aim=%u power=%u tip=%d,%d simulation failed tick=%" PRIu64 " exhausted=%u\n",shot,rack_seed,command.aim_turns,command.power,command.tip_x,command.tip_y,world.tick,world.exhausted?1u:0u);
+            for(ball_index=0;ball_index<KB_MAX_BALLS;++ball_index){const kb_ball*b=&world.balls[ball_index];
+                if(b->active)fprintf(stderr," ball=%u pos=%.9g,%.9g vel=%.9g,%.9g omega=%.9g,%.9g,%.9g sleep=%u\n",ball_index,b->position.x,b->position.y,b->linear_velocity.x,b->linear_velocity.y,b->angular_velocity.x,b->angular_velocity.y,b->angular_velocity.z,b->sleep_ticks);}
+            return 1;}
+        if(!kb_physics_world_valid(&world)){
+            fprintf(stderr,"selftest shot=%" PRIu32 " rack=%" PRIu64 " invalid world\n",shot,rack_seed);return 1;}
         combined^=kb_physics_hash(&world); combined*=UINT64_C(1099511628211);
         combined^=kb_match_hash(&match); combined*=UINT64_C(1099511628211);
     }

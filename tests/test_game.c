@@ -24,5 +24,19 @@ static void test_invalid_shot_does_not_start(void) {
     assert(match.phase==KB_PHASE_BREAK_AIM&&world.tick==0);
 }
 
-int main(void){test_deterministic_break();test_invalid_shot_does_not_start();
+static void test_rail_mouth_cannot_leak_ball(void) {
+    kb_physics_world world;kb_match match;unsigned i;
+    kb_shot_command_v1 shot={.aim_turns=19859,.power=56423,.tip_x=-3518,.tip_y=-196};
+    assert(kb_game_begin(&world,&match,UINT64_C(3038808208316485301)));
+    assert(kb_game_apply_shot(&world,&match,&shot));
+    assert(kb_game_simulate_until_sleep(&world,&match,KB_PHYSICS_HZ*30u));
+    for(i=0;i<KB_MAX_BALLS;++i)if(world.balls[i].active){
+        assert(world.balls[i].position.x>=-world.profile.table_half_width);
+        assert(world.balls[i].position.x<= world.profile.table_half_width);
+        assert(world.balls[i].position.y>=-world.profile.table_half_length);
+        assert(world.balls[i].position.y<= world.profile.table_half_length);
+    }
+}
+
+int main(void){test_deterministic_break();test_invalid_shot_does_not_start();test_rail_mouth_cannot_leak_ball();
     puts("game integration tests passed");return 0;}
