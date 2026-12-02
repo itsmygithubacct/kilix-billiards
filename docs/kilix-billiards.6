@@ -1,79 +1,105 @@
-.TH KILIX-BILLIARDS 6 "August 2026" "Kilix Billiards 0.2.0" "Games Manual"
+.TH KILIX-BILLIARDS 6 "December 2026" "Kilix Billiards 0.3.0" "Games Manual"
 .SH NAME
-kilix-billiards \- terminal-native 3D eight-ball
+kilix-billiards \- 3D pool (8-ball, 9-ball, practice and trick shots) for the terminal
 .SH SYNOPSIS
 .B kilix-billiards
 .RB [ --practice | --match ]
+.RB [ --game " 8ball|9ball]"
+.RB [ --opponent " cpu|human]"
+.RB [ --difficulty " rookie|amateur|pro|master]"
 .RB [ --renderer=auto|gl|scalar ]
+.br
+.B kilix-billiards --screenshot
+.I out.png scene
+.RI [ "width height" ]
+.RB [ --renderer=gl|scalar ]
+.br
+.B kilix-billiards
+.RB [ --help | --version | --rules-test | --asset-check ]
 .br
 .B kilix-billiards --selftest
 .I seed shots
 .br
 .B kilix-billiards --render-test
 .I output_dir scene_id --renderer=scalar
-.br
-.B kilix-billiards --rules-test
 .SH DESCRIPTION
 .B Kilix Billiards
-is a keyboard-driven local hot-seat eight-ball game with deterministic 240 Hz
-physics and terminal-native graphics. With no argument it starts a local match.
+is a 3D pool game with 8-ball and 9-ball against a computer opponent at four
+skill levels or a friend at the same keyboard, a practice table and twelve
+trick shots. Physics run at a fixed 240 Hz. Inside Kilix the game opens a
+native Wayland/EGL window; in other terminals it draws through the Kitty
+graphics protocol. With no arguments it opens the title screen.
 .SH OPTIONS
+.TP
+.B --match
+Continue the saved game if there is one, otherwise start 8-ball with the
+preferred opponent.
 .TP
 .B --practice
 Start a practice table.
 .TP
-.B --match
-Start a two-player local hot-seat match.
+.BI --game " 8ball|9ball"
+.TQ
+.BI --opponent " cpu|human"
+.TQ
+.BI --difficulty " rookie|amateur|pro|master"
+Start a new game straight away. A missing game type means 8-ball; a missing
+opponent or level uses the last choice made in the game setup screen.
 .TP
 .BI --renderer= "auto|gl|scalar"
-Select presentation. Auto prefers native Wayland/EGL when available and falls
-back to the scalar Kitty path. GL requires the native backend. Headless
-verification is available only through the explicit diagnostic commands.
+Choose presentation. Auto prefers a native Wayland/EGL window and falls back to
+the terminal renderer. Without this option the renderer chosen in Settings is
+used.
+.B --backend
+is accepted as an older spelling.
+.TP
+.BI --screenshot " out.png scene \fR[\fPwidth height\fR]\fP"
+Play a scripted sequence and save one frame as a PNG. Scenes are title, setup,
+challenges, stats, settings, help, break, aim, spin, overhead, pause, nine,
+cpu, place, challenge, gameover and attract.
 .TP
 .BI --selftest " seed shots"
-Run a deterministic simulation check. This is intended for diagnostics.
+Run a deterministic simulation check.
 .TP
 .BI --render-test " output_dir scene_id --renderer=scalar"
-Render a named deterministic scene (aim, overhead, ball-in-hand, foul, pause,
-game-over, or help) to a PPM image in an existing directory and exit.
+Render a named diagnostic scene to a PPM image and exit.
 .TP
 .B --rules-test
-Run the deterministic rules scenario and exit. A nonzero status reports that
-an illegal-break or called-eight fixture did not reach its expected outcome.
+Run deterministic rules fixtures and exit nonzero on failure.
 .SH CONTROLS
-Use A and D or Left and Right to aim, hold F for fine aim, E/B to raise/lower cue elevation, Up and Down to adjust power, I/J/K/L for
-spin, brackets to call a pocket, C/V to orbit the camera, W/S to change camera
-elevation, Tab or O for the overhead camera, hold/release Space to charge and
-shoot, and Enter to shoot at the selected power. G toggles the aiming guide and
-X toggles reduced-motion camera tracking.
+Left/Right (or A/D) aim, with Shift or F for fine aim. Up/Down set power, and
+Space or Enter shoots. I, J, K and L move the cue tip for follow, left spin,
+draw and right spin, and U centres it. E and B raise and lower the cue. The
+brackets choose the pocket for the 8. Tab or O toggles the overhead view; C/V
+orbit, W/S tilt and \- and = zoom the camera. G cycles the aim assist, R replays
+the last shot, M moves the cue ball when allowed, N re-racks in practice and
+Backspace undoes a practice shot. Escape or P opens the pause menu and H or F1
+the help pages.
 .PP
-Left-click and drag places the aiming pivot and rotates the cue toward the
-pointer. Right-click and drag orbits the camera around the clicked table point.
-The mouse wheel zooms the camera in or out. The game draws its own high-contrast
-pointer and drag markers.
-.PP
-Z opens keyboard settings, including UI scale, high contrast, and reduced
-motion. Up/Down selects, Left/Right changes, Enter toggles, and Z closes.
-Camera shake is not used in this release.
-P pauses or resumes, H opens or closes the full modal help screen, and Escape
-quits. Q is intentionally unused and never quits the game. While help is open,
-gameplay input and simulation are stopped. During ball in hand, use the arrow
-keys and confirm with Enter.
+With the mouse, drag on the table to aim, click or drag the power bar, click the
+cue-ball widget to set spin and click SHOOT. Right-drag orbits the camera and
+the wheel zooms. Linux gamepads are supported: the left stick aims and sets
+power, A shoots, B goes back, the d-pad sets spin and Start pauses.
 .SH ENVIRONMENT
 .TP
 .B KILIX_BILLIARDS_DATA_DIR
-Override the installed game-data directory. Relative content names are safely
-resolved beneath this directory.
+Read game content from this directory instead of the installed one.
 .TP
 .B XDG_DATA_HOME
-Base directory for private saved settings and resumable match state.
+Base directory for preferences, statistics and the saved game.
+.TP
+.B KILIX_BILLIARDS_THREADS
+Threads used by the terminal renderer (default one per CPU, at most eight).
 .SH FILES
 .TP
 .I PREFIX/share/kilix-billiards
-Installed content, documentation, and asset provenance.
+Installed content, art, sound and asset provenance.
 .TP
-.I XDG_DATA_HOME/kilix-billiards
-Private settings and resumable match files.
+.I $XDG_DATA_HOME/kilix-billiards
+.IR preferences.kbst ,
+.I statistics.kbst
+and
+.IR game.kbsv .
 .SH SEE ALSO
 kitty(1)
 .SH LICENSE

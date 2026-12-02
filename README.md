@@ -1,112 +1,181 @@
 # Kilix Billiards
 
-Kilix Billiards is an original terminal-native 3D cue-sports game. It targets
-native Wayland/EGL presentation inside Kilix and retains a deterministic scalar
-renderer for testing and compatible Kitty-graphics terminals.
+A 3D pool game that runs in your terminal. Play 8-ball or 9-ball against a
+computer opponent with four skill levels or against a friend on the same
+keyboard, practise on an empty table, or work through twelve trick shots.
+It runs inside Kilix as a native GPU window, and in any terminal that speaks
+the Kitty graphics protocol.
 
-The first release implements practice and local hot-seat 8-ball with a fixed
-240 Hz simulation, continuous ball collision detection, cushions, pockets,
-spin, deterministic shot replay, keyboard controls, and an overhead view.
+![Lining up a shot with the aim guide](docs/screenshots/aim.jpg)
 
-## Development build
+| | |
+| --- | --- |
+| ![Title screen](docs/screenshots/title.jpg) | ![Game setup](docs/screenshots/setup.jpg) |
+| ![The computer at the table](docs/screenshots/cpu.jpg) | ![9-ball](docs/screenshots/nine.jpg) |
+| ![Overhead view](docs/screenshots/overhead.jpg) | ![A trick shot](docs/screenshots/challenge.jpg) |
 
-Clone recursively so the exact reviewed Kilix Game SDK revision is present:
+## Features
+
+- **8-ball and 9-ball** with clear WPA-style rules ([docs/RULES.md](docs/RULES.md)).
+  Every foul and turn change is announced with its reason.
+- **A computer opponent** at Rookie, Amateur, Pro and Master. It picks shots
+  by simulating them on the real physics, plays position and safeties at
+  higher levels, and misses like a person: its aim and power errors shrink as
+  the level rises.
+- **Hot-seat play** for two people at one keyboard.
+- **Practice** with undo, a free cue ball and instant re-racks, plus **twelve
+  trick shots** with par and star ratings.
+- **Real physics**: a fixed 240 Hz simulation with continuous collision
+  detection, cushions, pockets, rolling and sliding friction, follow, draw,
+  stun and side spin.
+- **Aiming aids**: a ghost ball and predicted object-ball and cue-ball paths,
+  trimmed down automatically against stronger opponents.
+- **Instant replay** of the last shot, a smooth follow camera, an overhead
+  view and an attract-mode demo on the title screen.
+- **Sound**: synthesized cue strikes, ball contacts, cushions, pockets and
+  music.
+- **Saves**: settings, statistics, trick-shot stars and the game in progress
+  are kept between sessions ([docs/SAVES.md](docs/SAVES.md)).
+- **Keyboard, mouse and gamepad** ([docs/CONTROLS.md](docs/CONTROLS.md)).
+
+## Requirements
+
+- Linux (or another POSIX system for the terminal renderer).
+- A C11 compiler, `make`, `pkg-config` and zlib.
+- To play in a terminal: a terminal with the Kitty graphics protocol and
+  keyboard protocol, such as Kitty or Kilix.
+- For the native GPU window (optional, used automatically when available):
+  Wayland, EGL, OpenGL 3.3 and xkbcommon at run time, plus
+  `wayland-protocols` and `wayland-scanner` to build. On Debian or Ubuntu:
+
+  ```sh
+  sudo apt install build-essential pkg-config zlib1g-dev \
+      libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libgl-dev
+  ```
+
+- For sound (optional): one of `pacat`, `pw-play`, `aplay` or sox `play`.
+
+## Build and play
+
+The game depends on the Kilix Game SDK, which is a git submodule, so clone
+recursively:
 
 ```sh
+git clone --recursive https://github.com/itsmygithubacct/kilix-billiards.git
+cd kilix-billiards
 make
-make test
-make ENABLE_GPU=0       # optional scalar-only build
-./bin/kilix-billiards --selftest 1337 100
-mkdir -p build/render-evidence
-./bin/kilix-billiards --render-test build/render-evidence aim --renderer=scalar
-./bin/kilix-billiards --practice --renderer=auto
+./bin/kilix-billiards
 ```
 
-Set `KILIX_GAME_SDK_DIR` to test another recursively initialized SDK checkout.
-The repository pins the accepted SDK revision as
-`third_party/kilix-game-sdk`; `KILIX_GAME_SDK_DIR` remains overridable for
-provider integration tests.
+If you already cloned without `--recursive`, run
+`git submodule update --init --recursive`.
 
-When Wayland, EGL, OpenGL, xkbcommon, wayland-protocols, and wayland-scanner are
-available, the default build includes the native GPU backend. `ENABLE_GPU=0`
-forces a portable scalar-only build; `ENABLE_GPU=1` fails early if its build
-dependencies are missing. Runtime `--renderer=auto` prefers native GPU output,
-while `--renderer=scalar` always uses Kitty graphics. The older `--backend`
-spelling remains available for Kilix 0.2 host integration.
+`make` builds the GPU window when its libraries are present and falls back to
+the terminal renderer otherwise. `make ENABLE_GPU=0` forces a terminal-only
+build, which has no Wayland or OpenGL dependencies. `make test` runs the full
+test suite.
+
+## Command line
+
+```text
+kilix-billiards                        title screen
+kilix-billiards --match                continue the saved game, or start 8-ball
+kilix-billiards --practice             straight into practice
+kilix-billiards --game 9ball --opponent cpu --difficulty pro
+                                       start a specific game
+kilix-billiards --renderer=auto|gl|scalar
+                                       choose the GPU window or the terminal
+kilix-billiards --screenshot OUT.png SCENE [W H] [--renderer=gl|scalar]
+                                       render a game screen to a PNG
+kilix-billiards --help                 every option
+```
+
+`--game` takes `8ball` or `9ball`, `--opponent` takes `cpu` or `human`, and
+`--difficulty` takes `rookie`, `amateur`, `pro` or `master`. With
+`--renderer=auto` (the default) the game opens a native window when a Wayland
+compositor is available and otherwise draws in the terminal; the renderer
+choice in Settings applies when no flag is given.
+
+Environment variables:
+
+- `KILIX_BILLIARDS_DATA_DIR`: read game content from this directory instead of
+  the installed location.
+- `XDG_DATA_HOME`: where saves and statistics go (see
+  [docs/SAVES.md](docs/SAVES.md)).
+- `KILIX_BILLIARDS_THREADS`: number of threads for the terminal renderer
+  (default: one per CPU, at most eight).
+
+## Controls at a glance
+
+| Key | Action |
+| --- | --- |
+| Left / Right | Aim (hold Shift for fine aim) |
+| Up / Down | Power |
+| Space or Enter | Shoot |
+| I J K L | Spin; U centres it |
+| `[` `]` | Pick the pocket for the 8 |
+| Tab | Overhead view |
+| R | Replay the last shot |
+| G | Aim assist level |
+| Esc | Pause menu |
+| H | Help |
+
+The mouse aims by dragging on the table, and the power bar, spin widget and
+SHOOT button are clickable. Gamepads work too. The full list is in
+[docs/CONTROLS.md](docs/CONTROLS.md) and on the in-game help pages.
+
+## Kilix and the Kilix games
+
+Kilix is a GPU-accelerated terminal, and Kilix Billiards is one of the games
+built for it on the shared [Kilix Game SDK](https://github.com/itsmygithubacct/kilix-game-sdk).
+The SDK provides the terminal and input layers, the software and OpenGL 3D
+renderers, audio mixing and crash-safe save storage. This repository holds
+only the game itself: rules, physics, AI, art, sound and interface.
+
+Inside Kilix the game opens as a native Wayland window. Other Kilix programs
+launch it with `kilix-billiards --match --renderer=auto`, and that command
+line is kept stable. In other terminals the same game, screens and controls
+are drawn with the Kitty graphics protocol by a multi-threaded software
+renderer.
 
 ## Install and package
 
-The default installation prefix is `/usr/local`. A staged package-manager
-install does not require privileges:
-
 ```sh
 make
+sudo make install                       # into /usr/local
 make DESTDIR="$pkgdir" PREFIX=/usr install
 ```
 
-The executable is installed in `PREFIX/bin`, the manual in
-`PREFIX/share/man/man6`, and immutable game content in
-`PREFIX/share/kilix-billiards`. Documentation is installed below
-`PREFIX/share/doc/kilix-billiards`. `PREFIX`, `bindir`, `datadir`, `mandir`,
-`gamesdatadir`, and `docdir` may all be overridden using standard make
-variables. Use the exact same values with `make uninstall`; uninstall removes
-only files owned by this project. Installs record checksums in a private
-manifest below the documentation directory. Uninstall refuses to remove
-locally modified files or replacement symlinks, reports them, and exits with a
-failure status so package tooling cannot silently discard administrator work.
+This installs the executable in `PREFIX/bin`, the manual page in
+`PREFIX/share/man/man6`, the game content in `PREFIX/share/kilix-billiards` and
+the documentation in `PREFIX/share/doc/kilix-billiards`. `make uninstall` with
+the same variables removes only the files it installed, and it refuses to
+delete files that were changed after installation.
 
-`KILIX_BILLIARDS_DATA_DIR` overrides the compiled data directory at runtime.
-This is primarily useful to distributors, staged-install tests, and developers.
-The game never accepts parent-directory components when resolving content.
+`make package-portable` and `make package-gpu` build reproducible archives in
+`build/`. `make release-check` builds, tests, install-tests and packages both
+flavours.
 
-Useful maintainer gates are:
+## Development
 
 ```sh
-make test             # unit, integration, rules, and deterministic self-test
-make test-fast        # quick controller, game, persistence, and UI checks
-make test-physics     # calibrated physics and invariant checks
-make test-rules       # 8-ball rules and match transitions
-make test-replay      # replay verification and malformed-input checks
-make test-render      # scalar, texture, and optional Mesa GL rendering
-make contact-sheet    # reviewed scalar golden matrix and production-GL evidence
-make test-platform    # backend selection and platform event seams
-make test-assets      # regenerate and byte-compare shipped audio
-make test-clang       # isolated full-suite build using clang
+make test             # everything below that does not need extra tools
+make test-fast        # quick game, persistence and interface checks
+make test-physics     # physics calibration and invariants
+make test-rules       # 8-ball and 9-ball rules, AI and the game session
+make test-render      # software, texture and (when available) OpenGL rendering
 make sanitize         # AddressSanitizer and UndefinedBehaviorSanitizer
-make analyze          # strict warning-clean rebuild and tests
-make benchmark        # deterministic 100-shot simulation workload
-make test-install     # staged layout, installed execution, and uninstall
-make test-uninstall-safety # prove modified installed files are preserved
-make test-package-lifecycle # isolated update, rollback, and failure qualification
-make package-portable # reproducible scalar artifact; also the `package` default
-make package-gpu      # reproducible native Wayland/EGL/OpenGL artifact
-make package-all      # build both explicitly named 0.2.0 artifacts
-make release-check    # build, test, install-test, and package both flavors
+make test-clang       # the whole suite built with clang
+tools/screenshots.sh  # regenerate the README screenshots
 ```
 
-`./bin/kilix-billiards --rules-test` runs deterministic illegal-break and
-called-eight resolution fixtures through the production match state machine.
-
-The archives are written as `build/kilix-billiards-0.2.0-portable.tar.gz` and
-`build/kilix-billiards-0.2.0-gpu.tar.gz`. Each is built in an isolated directory
-and contains a `DEPENDENCIES.txt` describing its runtime contract. The portable
-package is always compiled with `ENABLE_GPU=0`; its packaging gate rejects any
-Wayland, EGL, OpenGL, or xkbcommon dynamic dependency. `package-gpu` and the full
-`release-check` fail early when the native GPU build dependencies are absent.
-Recursive cleanup targets are canonicalized and reject the filesystem root or
-the source worktree, including when build-directory variables are overridden.
-
-The generated archive is written below `build/`; it contains an installed
-filesystem layout, not vendored source or research material.
-
-`make test-package-lifecycle` uses only a fresh `mktemp` root. It installs a
-valid prior candidate, atomically publishes the current portable package,
-executes its installed self-test and asset check, and rolls back to the exact
-prior bytes. It also proves that checksum-tampered and deliberately interrupted
-updates leave the previously published candidate unchanged. Configuration and
-saved-state fixtures live outside the immutable release roots and must retain
-their byte hashes throughout the sequence.
+Game content (physics profile, rules and table) lives in versioned manifests
+under `content/` ([docs/CONTENT.md](docs/CONTENT.md)). Test evidence for
+releases is described in [docs/RELEASE-EVIDENCE.md](docs/RELEASE-EVIDENCE.md),
+and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT. Assets and third-party components retain their recorded licenses.
+MIT, see [LICENSE](LICENSE). All art and sound is original to this project;
+see [assets/graphics/PROVENANCE.md](assets/graphics/PROVENANCE.md) and
+[assets/audio/PROVENANCE.md](assets/audio/PROVENANCE.md).

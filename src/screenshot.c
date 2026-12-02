@@ -93,7 +93,7 @@ static kb_session *script(const kb_runtime_content *c, const char *id)
         run(s, 1.5);
     } else if (!strcmp(id, "aim") || !strcmp(id, "overhead") || !strcmp(id, "pause") || !strcmp(id, "spin")) {
         s = make(c, KB_LAUNCH_NEW_GAME, 0, 1, -1);
-        play_some(s, 3);
+        play_some(s, 4);
         if (!strcmp(id, "spin")) {
             keys(s, 'k', 4);
             keys(s, 'l', 2);

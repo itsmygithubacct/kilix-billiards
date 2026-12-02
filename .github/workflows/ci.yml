@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  terminal:
+    name: Terminal build (ENABLE_GPU=0)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config zlib1g-dev
+      - name: Build
+        run: make -j"$(nproc)" ENABLE_GPU=0
+      - name: Test
+        run: make ENABLE_GPU=0 test
+      - name: Render screenshots
+        run: |
+          out=$(mktemp -d)
+          for scene in title aim cpu nine; do
+            ./bin/kilix-billiards --screenshot "$out/$scene.png" "$scene" 640 400 --renderer=scalar
+          done
+
+  gpu:
+    name: GPU build (Mesa, headless)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config zlib1g-dev \
+            libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libgl-dev \
+            libegl-mesa0 libgl1-mesa-dri
+      - name: Build
+        run: make -j"$(nproc)" ENABLE_GPU=1
+      - name: Test
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: make ENABLE_GPU=1 test

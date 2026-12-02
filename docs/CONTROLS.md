@@ -1,74 +1,101 @@
 # Controls
 
-Kilix Billiards is fully playable from the keyboard and supports direct mouse aiming.
+Kilix Billiards plays fully from the keyboard, the mouse or a gamepad, and
+you can mix them freely. The in-game help (`H` or `F1`) has the same
+information on five pages.
 
-| Mouse | Action |
+## Menus
+
+| Input | Action |
 | --- | --- |
-| Left click and drag | Place the aiming pivot and rotate the cue toward the pointer |
-| Right click and drag | Orbit the camera around the clicked table point |
-| Mouse wheel | Zoom the camera in or out |
+| Up / Down | Move the selection |
+| Left / Right | Change a value (setup and settings) |
+| Enter or Space | Select |
+| Escape or Backspace | Back |
+| Mouse | Hover to select, click to choose |
+| `Q` | Quit from the title screen |
+
+The title screen starts an attract-mode demo after about 30 seconds without
+input. Any key returns to the menu.
+
+## At the table
 
 | Key | Action |
 | --- | --- |
-| Left / Right or `A` / `D` | Rotate the cue |
-| Hold `F` while aiming | Fine aim adjustment |
-| `E` / `B` | Raise / lower cue elevation |
-| Up / Down | Change shot power |
-| `I` / `J` / `K` / `L` | Apply follow, left, draw, or right spin |
-| `[` / `]` | Select the called pocket (highlighted in gold) |
-| `Tab` or `O` | Toggle the overhead camera |
-| `C` / `V` | Orbit the camera left / right |
-| `W` / `S` | Raise / lower the camera |
-| Hold/release Space | Charge and take the shot |
-| Enter | Take the shot at the selected power |
-| `P` | Pause or resume |
-| `H` | Open or close the full controls help screen |
-| Escape | Quit the game |
-| `Q` | Unused (does not quit) |
-| `G` | Toggle the approximate aim guide |
-| `X` | Toggle reduced-motion camera tracking |
-| `Z` | Open keyboard settings (volume, UI scale, contrast, and motion) |
-| `R` | Re-rack in practice, or after game over |
+| Left / Right or `A` / `D` | Aim (hold to speed up) |
+| Shift + aim, or `F` | Fine aim |
+| Up / Down | Set power |
+| Space or Enter | Shoot |
+| `I` / `K` | Strike high (follow) / low (draw) |
+| `J` / `L` | Left / right side spin |
+| `U` | Centre the cue tip |
+| `E` / `B` | Raise / lower the cue butt |
+| `[` / `]` | Choose the pocket for the 8 |
+| `Tab` or `O` | Toggle the overhead view |
+| `C` / `V` | Orbit the camera |
+| `W` / `S` | Tilt the camera |
+| `-` / `=` | Zoom out / in |
+| `G` | Cycle the aim assist (auto, off, basic, full) |
+| `R` | Instant replay of the last shot |
+| `M` | Move the cue ball (behind the line before the break, anywhere in practice) |
+| `N` | New rack (practice) or restart (trick shots) |
+| Backspace | Undo the last shot (practice) |
+| Escape or `P` | Pause menu |
+| `H` or `F1` | Help |
+| Ctrl+C | Save and quit (terminal) |
+
+### Ball in hand
+
+Move the cue ball with the arrow keys (or drag it with the mouse) and press
+Enter to place it. The ring around it turns red when the spot is not legal:
+overlapping another ball, off the table, or outside the kitchen after a
+scratch on the break.
+
+## Mouse
+
+| Mouse | Action |
+| --- | --- |
+| Left drag on the table | Aim at the pointer |
+| Click or drag the power bar | Set power |
+| Click the cue-ball widget | Set spin where you click |
+| Click SHOOT | Play the shot |
+| Drag the cue ball (ball in hand) | Place it, release to confirm |
+| Right drag | Orbit the camera |
+| Wheel | Zoom |
 
 ## Gamepad
 
-Linux gamepads are discovered while either renderer is running. The same
-semantic action map, dead zone, held-repeat clock, and disconnect release path
-is used by both keyboard and gamepad input. The default layout follows the
-Linux joystick button/axis convention:
+Linux joysticks are discovered while either renderer is running and follow
+the usual Linux button and axis order.
 
-| Gamepad control | Action |
+| Gamepad | Action |
 | --- | --- |
-| Left stick left / right | Rotate the cue |
-| Left stick up / down | Increase / decrease power |
-| Right stick | Orbit the camera |
-| D-pad | Apply spin |
-| A (hold/release) | Charge and take the shot; confirm ball placement |
-| B | Back/close a modal |
-| X | Spin modifier |
-| Y | Toggle overhead camera |
-| Left / right shoulder | Previous / next called pocket |
+| Left stick left / right | Aim |
+| Left stick up / down | Power |
+| A | Shoot; confirm in menus and ball in hand |
+| B | Back |
+| D-pad | Spin |
+| X | Centre the cue tip |
+| Y | Toggle the overhead view |
+| Right stick | Move the camera |
+| Right-stick click | Fine aim |
+| Left / right shoulder | Choose the pocket for the 8 |
+| Start | Pause |
 | Select | Help |
-| Start | Pause/resume |
-| Right-stick button | Fine aim |
 
-The axis dead zone is 8000 joystick units. Held directional controls repeat
-after 350 ms and every 90 ms thereafter. Unplugging a controller, losing
-focus, or closing the game releases every held action, including shot charge.
+The stick dead zone is 8000 joystick units. Held directions repeat after
+350 ms and every 90 ms after that. Unplugging a controller, losing focus or
+closing the game releases every held input.
 
-The aiming line is a guide, not a promised trajectory. Spin, cushions, object
-ball contacts, and table friction all affect the final path. During ball in
-hand, use the arrow keys to position the cue ball and Enter to confirm only when the
-placement indicator is valid.
+## Aiming aids
 
-For terminal input to work reliably, keep the game pane focused. On exit the
-game restores the terminal modes it changed.
+The dashed line runs to the first ball the cue ball will hit, and the ghost
+ring shows where the two balls meet. Full assist adds the object ball's path
+(gold), the cue ball's path after contact (blue) and the first cushion
+bounce; basic assist shows only a short stub of the object ball's path. With
+aim assist on auto, games against a Pro or Master CPU use basic assist and
+everything else uses full. The guide is a prediction: spin, cushions and
+throw still change the result.
 
-The full help screen is available in both graphics backends. Opening it blocks
-gameplay input and stops simulation until it is closed with `H`; Escape still
-quits directly from help. In compact terminal panes the scalar help screen uses
-a two-column control index so every binding remains visible without scrolling.
-UI Scale changes the footprint of HUD and modal presentation in both graphics
-backends. High Contrast adds bright panel boundaries and maximizes text/panel
-separation. Camera shake is not used in this release, so no shake control is
-needed; Reduced Motion disables action-camera tracking.
+In the terminal, keep the game pane focused. The game restores every terminal
+mode it changed when it exits.

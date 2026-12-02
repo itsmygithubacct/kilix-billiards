@@ -1,30 +1,33 @@
 # Saved data
 
-Settings and the resumable local match are stored separately through
-`kilix-state`. Files use bounded, little-endian, versioned payloads inside
-crash-safe CRC32 records. They are private to the current user and are written
-atomically.
+Preferences, statistics and the resumable game are stored through the Kilix
+Game SDK's `kilix-state` store. Each file holds a bounded, little-endian,
+versioned payload inside a crash-safe CRC32 record, is written atomically and
+is private to the current user.
 
-By default data lives below `$XDG_DATA_HOME/kilix-billiards`, or
+Data lives in `$XDG_DATA_HOME/kilix-billiards`, or
 `~/.local/share/kilix-billiards` when `XDG_DATA_HOME` is unset:
 
-- `settings.kbst` — volume, mute, aim-guide, UI-scale, high-contrast, and
-  reduced-motion preferences.
-- `match.kbms` — between-shot match authority and all deterministic ball state.
+- `preferences.kbst`: volumes, mute, aim assist, cloth colour, camera, reduced
+  motion, high contrast, control hints and the preferred renderer.
+- `statistics.kbst`: wins and losses against each CPU level in 8-ball and
+  9-ball, games with a friend, shots, pots, fouls, best run, win streaks,
+  practice records and the best star rating for every trick shot.
+- `game.kbsv`: the game in progress, offered as **Continue** on the title
+  screen. It records the game type, opponent, CPU level, rules state, ball
+  positions and aim. It is written between shots and when you quit, and is
+  removed when the game ends.
 
-Match-save version 2 binds the payload to the runtime content that created it.
-Its header carries the compatibility, physics, rules, and table IDs. All four
-must be nonzero, internally consistent, and exactly match the expected typed
-runtime content before any decoded match or world is published. The serialized
-physics profile must also hash to the header's physics ID.
+Unknown versions, trailing or truncated data and invalid values are rejected
+and the game starts from defaults; a damaged file never prevents play.
 
-Version 1 match saves had no content header. They are migrated only when loading
-against the canonical default content bundle and when their serialized physics
-profile hashes to that default physics ID. This deliberately rejects ambiguous
-legacy saves against customized rules, tables, or physics.
+## Earlier versions
 
-Unknown versions or IDs, non-canonical booleans, trailing or truncated data,
-invalid physics, and oversized files are rejected. Failed loads leave the
-caller's match and world unchanged. In-progress shots are not resume boundaries;
-the game should save after resolution, while aiming, or while paused between
-shots.
+Version 0.2 stored `settings.kbst` and `match.kbms` in the same directory.
+When `preferences.kbst` does not exist yet, 0.3 reads its volumes, mute,
+aim-guide, contrast and motion settings from `settings.kbst`, which is left
+untouched. A hot-seat 8-ball match saved between shots in `match.kbms` is
+converted once into a resumable game, and the old record is then removed so
+it is not resumed twice. Match saves are bound to the content identities
+(physics, rules and table) that created them and are only migrated against
+the matching canonical content.
