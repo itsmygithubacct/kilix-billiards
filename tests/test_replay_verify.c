@@ -1,3 +1,4 @@
+#include "kb_content.h"
 #include "kb_game.h"
 #include "kb_profile.h"
 #include "kb_table.h"
@@ -93,5 +94,19 @@ int main(void) {
     bytes[8]^=1u; /* Required replay format version. */
     memset(&tampered,0,sizeof(tampered));
     assert(!kb_replay_decode(bytes,written,&tampered));
+    /* Replays recorded with physics v1 keep verifying against v1 content, and
+     * a replay never verifies against the other version's content. */
+    for (unsigned version = 1; version <= 2; ++version) {
+        kb_runtime_content own = kb_runtime_content_canonical(version), other = kb_runtime_content_canonical(3u - version);
+        kb_replay rec;
+        kb_shot_command_v1 brk = {16384, 65535, 0, 0, 0};
+        uint32_t at = 0;
+        assert(kb_game_begin_profile(&world, &match, 1337, &own.physics));
+        assert(kb_game_replay_init_content(&rec, 1337, &own));
+        assert(kb_game_replay_record_shot_content(&rec, &world, &match, &brk, 255, &own, limit));
+        assert(kb_game_replay_verify_content(&rec, &own, &verified_world, &verified_match, limit, &at));
+        assert(kb_physics_hash(&verified_world) == kb_physics_hash(&world));
+        assert(!kb_game_replay_verify_content(&rec, &other, NULL, NULL, limit, &at));
+    }
     return 0;
 }

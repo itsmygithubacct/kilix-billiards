@@ -27,8 +27,21 @@ int main(void)
     assert(kb_rules_manifest_v1_identity(&rules)!=kb_table_manifest_v1_identity(&table));
     assert(kb_rules_manifest_v1_load("content/rules-8ball-v1.json",&rules,error,sizeof error));
     assert(kb_table_manifest_v1_load("content/table-standard-v1.json",&table,error,sizeof error));
-    assert(kb_runtime_content_load_canonical("content/physics-v1.json","content/rules-8ball-v1.json",
-                                   "content/table-standard-v1.json",&content,error,sizeof error));
+    {
+        /* Version 1 stays loadable and keeps its identity; the files match
+         * the compiled canonical content for both versions. */
+        kb_runtime_content legacy, v1 = kb_runtime_content_canonical(1u), v2 = kb_runtime_content_canonical(2u);
+        assert(kb_runtime_content_load_canonical("content/physics-v1.json","content/rules-8ball-v1.json",
+                                       "content/table-standard-v1.json",&legacy,error,sizeof error));
+        assert(legacy.physics_id==v1.physics_id&&legacy.compatibility_id==v1.compatibility_id);
+        assert(legacy.physics_id==UINT64_C(0x3ee34294d8063b90));
+        assert(kb_physics_profile_canonical_version(&legacy.physics)==1u);
+        assert(v1.physics_id!=v2.physics_id&&v1.compatibility_id!=v2.compatibility_id);
+        assert(kb_runtime_content_load_canonical("content/physics-v2.json","content/rules-8ball-v1.json",
+                                       "content/table-standard-v1.json",&content,error,sizeof error));
+        assert(content.physics_id==v2.physics_id&&content.compatibility_id==v2.compatibility_id);
+        assert(kb_physics_profile_canonical_version(&content.physics)==2u);
+    }
     assert(content.physics_id==kb_physics_profile_hash(&content.physics));
     assert(content.rules_id==kb_rules_manifest_v1_identity(&rules)&&content.table_id==kb_table_manifest_v1_identity(&table));
     assert(content.compatibility_id==kb_content_compatibility_id(content.physics_id,content.rules_id,content.table_id));

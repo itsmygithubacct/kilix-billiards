@@ -39,6 +39,7 @@ static void shuffle(uint8_t *v, unsigned n, uint64_t *rng)
 }
 
 static void orient_numbers(kb_physics_world *w, uint64_t *rng);
+static void settle_rack(kb_physics_world *w, uint64_t seed, uint8_t apex);
 
 kb_group kb_pool_ball_group(uint8_t ball)
 {
@@ -103,6 +104,7 @@ void kb_pool_rack(kb_physics_world *w, kb_game_type type, uint64_t seed)
             w->balls[id].pocketed = false;
         }
         orient_numbers(w, &rng);
+        settle_rack(w, seed, 1);
         return;
     }
     /* Triangle: 8 in the centre, a solid and a stripe on the back corners. */
@@ -130,6 +132,23 @@ void kb_pool_rack(kb_physics_world *w, kb_game_type type, uint64_t seed)
             kb_physics_ball_set(w, slots[slot++], (kb_vec3){x, foot + (double)row * dx, r});
         }
     orient_numbers(w, &rng);
+    settle_rack(w, seed, slots[0]);
+}
+
+/* A real rack is never a perfect lattice: every ball except the apex sits a
+ * little off its ideal spot, so each break plays out differently.  The
+ * offsets stay below half the 0.2 mm racking gap, so balls never overlap. */
+static void settle_rack(kb_physics_world *w, uint64_t seed, uint8_t apex)
+{
+    uint64_t rng = seed ^ UINT64_C(0x7261636b2d6a6974);
+    const double reach = 0.00009;
+    for (uint8_t i = 1; i < KB_MAX_BALLS; ++i) {
+        if (!w->balls[i].active || i == apex) continue;
+        double angle = (double)(mix64(&rng) >> 11) * (6.283185307179586 / 9007199254740992.0);
+        double distance = (double)(mix64(&rng) >> 11) * (reach / 9007199254740992.0);
+        w->balls[i].position.x += distance * cos(angle);
+        w->balls[i].position.y += distance * sin(angle);
+    }
 }
 
 /* Turns each ball so its number faces roughly upward with a random twist,

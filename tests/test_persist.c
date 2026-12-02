@@ -36,10 +36,11 @@ static void test_settings(void) {
     assert(!kb_settings_decode(bytes, written, &out));
 }
 
+/* match.kbms is the 0.2 format, whose default content uses physics v1. */
 static kb_runtime_content make_content(double rolling_friction) {
     kb_runtime_content c;
     memset(&c, 0, sizeof(c));
-    c.physics = kb_physics_default_profile();
+    c.physics = kb_physics_profile_v1();
     c.physics.rolling_friction = rolling_friction;
     c.rules_manifest = kb_rules_manifest_v1_canonical();
     c.table_manifest = kb_table_manifest_v1_canonical();
@@ -70,7 +71,7 @@ static void test_match(void) {
     kb_runtime_content content = make_content(0.013);
     kb_runtime_content mismatch = content;
     kb_runtime_content defaults = make_content(
-        kb_physics_default_profile().rolling_friction);
+        kb_physics_profile_v1().rolling_friction);
     uint8_t bytes[KB_MATCH_SAVE_MAX_SIZE], mutated[KB_MATCH_SAVE_MAX_SIZE];
     uint8_t legacy[KB_MATCH_SAVE_MAX_SIZE];
     size_t written = 0;

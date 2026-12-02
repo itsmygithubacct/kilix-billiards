@@ -49,6 +49,9 @@ bool kb_table_manifest_v1_load(const char *path,kb_table_manifest_v1 *out,char *
 uint64_t kb_rules_manifest_v1_identity(const kb_rules_manifest_v1 *manifest);
 uint64_t kb_table_manifest_v1_identity(const kb_table_manifest_v1 *manifest);
 uint64_t kb_content_compatibility_id(uint64_t physics_id,uint64_t rules_id,uint64_t table_id);
+/* The compiled canonical content with physics version 1 (0.2 saves and
+ * replays) or 2 (current). */
+kb_runtime_content kb_runtime_content_canonical(unsigned physics_version);
 bool kb_runtime_content_load_canonical(const char *physics_path,const char *rules_path,const char *table_path,
                              kb_runtime_content *out,char *error,size_t error_size);
 

@@ -25,7 +25,10 @@ static double len(kb_vec3 a) { return sqrt(dot(a,a)); }
 static kb_vec3 unit(kb_vec3 a) { double l=len(a); return l>DBL_MIN?mul(a,1.0/l):(kb_vec3){1,0,0}; }
 static bool finite3(kb_vec3 a) { return isfinite(a.x)&&isfinite(a.y)&&isfinite(a.z); }
 
-kb_physics_profile kb_physics_default_profile(void) {
+/* Version 1: the 0.2 profile.  Its rack contacts resolve strictly one pair at
+ * a time, so break energy runs down the edges of the triangle to the corner
+ * balls and the rest of the rack barely moves. */
+kb_physics_profile kb_physics_profile_v1(void) {
     return (kb_physics_profile){.ball_radius=.028575,.ball_mass=.17,
         .table_half_width=.635,.table_half_length=1.27,.pocket_radius=.065,
         .gravity=9.80665,.ball_restitution=.93,.cushion_restitution=.78,
@@ -34,6 +37,21 @@ kb_physics_profile kb_physics_default_profile(void) {
         .sleep_angular_speed=.12,.sleep_ticks=30,.toi_epsilon=1e-9,
         .simultaneous_epsilon=1e-8,.collision_slop=1e-6,.correction_cap=.002};
 }
+
+/* Version 2: contacts that begin within 0.3 ms of each other (about the time
+ * two balls stay compressed) are solved together, which spreads the break
+ * through the whole rack.  Livelier balls and cushions and a slightly faster
+ * cloth complete the tuning; see tests/test_break.c. */
+kb_physics_profile kb_physics_profile_v2(void) {
+    kb_physics_profile p = kb_physics_profile_v1();
+    p.ball_restitution = .95;
+    p.cushion_restitution = .80;
+    p.rolling_friction = .010;
+    p.simultaneous_epsilon = 3e-4;
+    return p;
+}
+
+kb_physics_profile kb_physics_default_profile(void) { return kb_physics_profile_v2(); }
 
 bool kb_physics_profile_valid(const kb_physics_profile *p) {
     if (!p) return false;
@@ -109,7 +127,12 @@ static void advance(kb_physics_world *w,double dt) {
         w->balls[i].position=add(w->balls[i].position,mul(w->balls[i].linear_velocity,dt));
 }
 
+/* Contacts are ordered by time with ties broken by kind and ids.  The tie
+ * tolerance stays at most 1e-8 s even when the simultaneity window is wider,
+ * so the order is a strict weak ordering and independent of insertion order. */
+#define KB_ORDER_TIE 1e-8
 static bool earlier(const contact *a,const contact *b,double eps) {
+    eps=fmin(eps,KB_ORDER_TIE);
     if(a->t < b->t-eps)return true;
     if(a->t>b->t+eps)return false;
     if(a->kind!=b->kind)return a->kind<b->kind;
@@ -302,10 +325,24 @@ static void cloth(kb_physics_world*w,double dt) {
     }
 }
 
+/* Contacts inside one simultaneity window happen within a single contact
+ * duration, so their time order carries no meaning: solve them in a fixed
+ * kind/ball order.  Members of a window no wider than the ordering tie are
+ * already in this order, so version 1 behaviour is unchanged. */
+static bool same_order_before(const contact *a,const contact *b){
+    if(a->kind!=b->kind)return a->kind<b->kind;
+    if(a->a!=b->a)return a->a<b->a;
+    return a->b<b->b;
+}
+static void group_order(contact *cs,size_t n){
+    for(size_t i=1;i<n;++i){contact q=cs[i];size_t j=i;while(j&&same_order_before(&q,&cs[j-1])){cs[j]=cs[j-1];--j;}cs[j]=q;}
+}
+
 static bool step_ordered(kb_physics_world*w,bool reverse){if(!w||!kb_physics_world_valid(w))return false;w->event_count=0;w->exhausted=false;double rem=KB_PHYSICS_DT,elapsed=0;
     if(!correct_penetrations(w)){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,0,0);return false;}
     for(unsigned it=0;rem>w->profile.toi_epsilon&&it<KB_EVENT_LIMIT;++it){contact cs[KB_CONTACT_CANDIDATE_CAPACITY];bool overflow=false;size_t n=candidates(w,rem,cs,KB_CONTACT_CANDIDATE_CAPACITY,&overflow,reverse);if(overflow){w->exhausted=true;emit(w,KB_EVENT_EXHAUSTED,0,0,elapsed,0);return false;}if(!n){advance(w,rem);elapsed+=rem;rem=0;break;}
       double t=cs[0].t;advance(w,t);elapsed+=t;rem-=t;size_t simultaneous=0;while(simultaneous<n&&cs[simultaneous].t<=t+w->profile.simultaneous_epsilon)++simultaneous;
+      group_order(cs,simultaneous);
       for(unsigned pass=0;pass<KB_SOLVER_PASSES;++pass)for(size_t k=0;k<simultaneous;++k){contact*c=&cs[k];double j=0;
         if(c->kind==CONTACT_POCKET){if(pass==0&&w->balls[c->a].active){kb_ball*b=&w->balls[c->a];b->active=false;b->pocketed=true;b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};emit(w,KB_EVENT_POCKET,c->a,c->b,elapsed,0);}continue;}
         if(!w->balls[c->a].active||(c->kind==CONTACT_BALL&&!w->balls[c->b].active))continue;

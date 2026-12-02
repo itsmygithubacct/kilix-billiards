@@ -272,7 +272,11 @@ bool kb_game_save_from_legacy(const uint8_t *src, size_t size, const kb_runtime_
 {
     kb_match match;
     kb_physics_world world;
-    if (!out || !kb_match_save_decode_content(src, size, content, &match, &world)) return false;
+    /* 0.2 saves were made with physics version 1; only the positions and the
+     * rules state carry over into the current game. */
+    kb_runtime_content legacy = kb_runtime_content_canonical(1u);
+    (void)content;
+    if (!out || !kb_match_save_decode_content(src, size, &legacy, &match, &world)) return false;
     kb_match_phase phase = match.phase == KB_PHASE_PAUSED ? match.paused_phase : match.phase;
     kb_game_save g;
     memset(&g, 0, sizeof g);

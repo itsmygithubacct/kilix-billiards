@@ -225,7 +225,7 @@ static void plan_break(kb_ai *ai)
         shot.cue_y = y;
         double tx = w->balls[apex].position.x, ty = w->balls[apex].position.y;
         shot.angle = atan2(ty - y, tx - x);
-        shot.power = 0.95;
+        shot.power = 1.0;
         shot.tip_y = -0.1;
         shot.target = apex;
         shot.pocket = -1;

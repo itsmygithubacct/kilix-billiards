@@ -1,6 +1,8 @@
 /* Headless tests for the unified game session, the v4 stores and the
  * trick-shot challenges. */
 #include "kb_challenge.h"
+#include "kb_content.h"
+#include "kb_game.h"
 #include "kb_persist.h"
 #include "kb_session.h"
 #include "kb_store.h"
@@ -115,6 +117,27 @@ static void test_store_roundtrip(void)
     assert(kb_settings_encode(&old, buf, sizeof buf, &n));
     assert(kb_prefs_from_legacy(buf, n, &q));
     assert(q.master_volume == 55 && q.high_contrast && q.aim_assist == KB_ASSIST_PREF_OFF);
+
+    /* A 0.2 match save (physics v1) becomes a resumable game under the
+     * current physics: positions and the rules state carry over. */
+    {
+        static uint8_t match_buf[KB_MATCH_SAVE_MAX_SIZE];
+        size_t mn = 0;
+        kb_physics_world mw;
+        kb_match mm;
+        kb_game_save g;
+        kb_runtime_content legacy = kb_runtime_content_canonical(1u), current = kb_runtime_content_canonical(2u);
+        assert(kb_game_begin_profile(&mw, &mm, 4242, &legacy.physics));
+        assert(kb_match_save_encode(&mm, &mw, match_buf, sizeof match_buf, &mn));
+        assert(kb_game_save_from_legacy(match_buf, mn, &current, &g));
+        assert(g.state.type == KB_GAME_EIGHT_BALL && g.opponent == KB_OPPONENT_HUMAN && g.seed == mm.rack_seed);
+        for (unsigned i = 0; i < KB_MAX_BALLS; ++i)
+            if (g.balls[i].active) assert(g.balls[i].x == mw.balls[i].position.x && g.balls[i].y == mw.balls[i].position.y);
+        /* A save that claims the current physics is not a 0.2 save. */
+        assert(kb_game_begin_profile(&mw, &mm, 4242, &current.physics));
+        assert(kb_match_save_encode_content(&mm, &mw, &current, match_buf, sizeof match_buf, &mn));
+        assert(!kb_game_save_from_legacy(match_buf, mn, &current, &g));
+    }
 
     kb_stats st, st2;
     kb_stats_default(&st);

@@ -1,0 +1,24 @@
+# Human-readable reviewed scenario; authority hash pins canonical v1 behavior.
+schema=kilix-billiards-scenario
+version=1
+name=jaw-rattle
+setup=jaw-rattle
+profile_id=91afa167b0a549c3
+seed=1337
+aim_turns=16384
+power=30000
+tip_x=0
+tip_y=0
+elevation=0
+called_pocket=255
+expected_foul=0
+expected_first_object=255
+expected_pocketed_mask=0000
+expected_game_over=0
+expected_winner=0
+minimum_ball_contacts=0
+minimum_cushions=0
+minimum_pockets=0
+cue_x_min=-2.0
+cue_x_max=2.0
+expected_final_hash=03c94f938b4de4bf

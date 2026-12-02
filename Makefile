@@ -66,7 +66,7 @@ TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
 TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
-TEST_PHYSICS_NAMES = test_physics test_performance
+TEST_PHYSICS_NAMES = test_physics test_performance test_break
 TEST_RULES_NAMES = test_rules test_scenarios test_pool test_session
 TEST_REPLAY_NAMES = test_replay_verify
 TEST_PROPERTY_NAMES = test_property
@@ -100,6 +100,7 @@ INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/rules-8ball-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
+	$(patsubst /%,%,$(gamesdatadir))/content/physics-v2.json \
 	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
 	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/PROVENANCE.md \
 	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/prompts.json \
@@ -218,7 +219,7 @@ install: $(BIN) $(AUDIO_ASSETS)
 	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
 	$(INSTALL) -m 0644 content/audio-cues.txt content/rules-8ball-v1.json \
 		content/table-standard-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
-	$(INSTALL) -m 0644 content/physics-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 content/physics-v1.json content/physics-v2.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 content/render-assets-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 assets/graphics/PROVENANCE.md assets/graphics/prompts.json $(GRAPHICS_ASSETS) \
@@ -243,6 +244,7 @@ test-install: all
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/rules-8ball-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/table-standard-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v1.json"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v2.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/render-assets-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/graphics/PROVENANCE.md"
 	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
@@ -331,6 +333,7 @@ _package: all
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/rules-8ball-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v2.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(docdir))/DEPENDENCIES.txt'
 
 package: package-portable

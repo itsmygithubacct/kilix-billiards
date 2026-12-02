@@ -18,19 +18,8 @@ static bool content_valid(const kb_runtime_content *c) {
                c->physics_id, c->rules_id, c->table_id);
 }
 
-static kb_runtime_content default_content(void) {
-    kb_runtime_content c;
-    memset(&c, 0, sizeof(c));
-    c.physics = kb_physics_default_profile();
-    c.rules_manifest = kb_rules_manifest_v1_canonical();
-    c.table_manifest = kb_table_manifest_v1_canonical();
-    c.physics_id = kb_physics_profile_hash(&c.physics);
-    c.rules_id = kb_rules_manifest_v1_identity(&c.rules_manifest);
-    c.table_id = kb_table_manifest_v1_identity(&c.table_manifest);
-    c.compatibility_id = kb_content_compatibility_id(
-        c.physics_id, c.rules_id, c.table_id);
-    return c;
-}
+/* match.kbms is the 0.2 save format; 0.2 only ever ran physics version 1. */
+static kb_runtime_content default_content(void) { return kb_runtime_content_canonical(1u); }
 
 static bool write_f64(kilixstate_writer *w, double value) {
     uint64_t bits = 0;

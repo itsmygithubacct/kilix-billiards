@@ -475,7 +475,7 @@ static void begin_turn(kb_session *s)
     }
     p->tip_x = p->tip_y = 0;
     p->elevation = 0;
-    if (p->state.phase == KB_POOL_BREAK) p->power = 0.9;
+    if (p->state.phase == KB_POOL_BREAK) p->power = 1.0; /* break at full power by default */
     if (p->state.phase == KB_POOL_BALL_IN_HAND) {
         p->place_kitchen = p->state.kitchen;
         p->place_x = p->world.balls[0].position.x;

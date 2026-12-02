@@ -1,0 +1,24 @@
+# Reviewed authority fixture for physics-v2. Update hashes only with explicit physics-profile review.
+schema=kilix-billiards-scenario
+version=1
+name=called-eight-finish
+setup=rules-called-eight
+profile_id=91afa167b0a549c3
+seed=1337
+aim_turns=0
+power=30000
+tip_x=0
+tip_y=-20000
+elevation=0
+called_pocket=3
+expected_foul=0
+expected_first_object=8
+expected_pocketed_mask=0100
+expected_game_over=1
+expected_winner=0
+minimum_ball_contacts=1
+minimum_cushions=0
+minimum_pockets=1
+cue_x_min=-2.0
+cue_x_max=2.0
+expected_final_hash=288a163db6de5e11
