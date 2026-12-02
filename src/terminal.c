@@ -10,6 +10,7 @@
 #include "kb_shell.h"
 #include "kilix_game_runtime.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -24,10 +25,67 @@ typedef struct kb_live_game {
     kb_scene *scene;
     kb_canvas overlay;
     uint32_t *color;
+    uint32_t *small;        /* 3D frame at the internal render scale */
     float *depth;
     unsigned width, height;
+    double scale;           /* internal render scale, adapted to frame time */
+    FILE *frame_log;        /* KILIX_BILLIARDS_FRAME_LOG, for tuning */
+    unsigned long frames;
+    double last_frame;
     kb_input_adapter input;
 } kb_live_game;
+
+/* Frame-time budget for the software 3D pass. */
+#define RENDER_BUDGET_S 0.040
+#define MIN_SCALE 0.45
+#define MAX_PIXELS 1400000.0
+
+static double now_s(void)
+{
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
+    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
+}
+
+/* Bilinear upscale of the 3D frame to the presentation size. */
+static void upscale(const uint32_t *src, unsigned sw, unsigned sh, uint32_t *dst, unsigned dw, unsigned dh)
+{
+    if (sw == dw && sh == dh) {
+        memcpy(dst, src, (size_t)dw * dh * sizeof *dst);
+        return;
+    }
+    uint32_t *xs = malloc((size_t)dw * 3 * sizeof *xs);
+    if (!xs) return;
+    for (unsigned x = 0; x < dw; ++x) {
+        double sx = (x + 0.5) * (double)sw / dw - 0.5;
+        if (sx < 0) sx = 0;
+        unsigned x0 = (unsigned)sx;
+        xs[x * 3] = x0;
+        xs[x * 3 + 1] = x0 + 1 < sw ? x0 + 1 : x0;
+        xs[x * 3 + 2] = (uint32_t)((sx - x0) * 256.0);
+    }
+    for (unsigned y = 0; y < dh; ++y) {
+        double sy = (y + 0.5) * (double)sh / dh - 0.5;
+        if (sy < 0) sy = 0;
+        unsigned y0 = (unsigned)sy, y1 = y0 + 1 < sh ? y0 + 1 : y0;
+        uint32_t wy = (uint32_t)((sy - y0) * 256.0);
+        const uint32_t *r0 = src + (size_t)y0 * sw, *r1 = src + (size_t)y1 * sw;
+        uint32_t *out = dst + (size_t)y * dw;
+        for (unsigned x = 0; x < dw; ++x) {
+            uint32_t wx = xs[x * 3 + 2], a = r0[xs[x * 3]], b = r0[xs[x * 3 + 1]], c = r1[xs[x * 3]],
+                     d = r1[xs[x * 3 + 1]];
+            /* Two channels at a time in 0x00ff00ff lanes. */
+            uint32_t rb_top = (((a & 0xff00ffu) * (256u - wx) + (b & 0xff00ffu) * wx) >> 8) & 0xff00ffu;
+            uint32_t g_top = (((a >> 8) & 0xffu) * (256u - wx) + ((b >> 8) & 0xffu) * wx) >> 8;
+            uint32_t rb_bot = (((c & 0xff00ffu) * (256u - wx) + (d & 0xff00ffu) * wx) >> 8) & 0xff00ffu;
+            uint32_t g_bot = (((c >> 8) & 0xffu) * (256u - wx) + ((d >> 8) & 0xffu) * wx) >> 8;
+            uint32_t rb = ((rb_top * (256u - wy) + rb_bot * wy) >> 8) & 0xff00ffu;
+            uint32_t g = (g_top * (256u - wy) + g_bot * wy) >> 8;
+            out[x] = 0xff000000u | rb | (g << 8);
+        }
+    }
+    free(xs);
+}
 
 static bool live_resize(kb_live_game *game, unsigned width, unsigned height)
 {
@@ -36,20 +94,26 @@ static bool live_resize(kb_live_game *game, unsigned width, unsigned height)
     if (width > 4096) width = 4096;
     if (height > 2160) height = 2160;
     size_t count = (size_t)width * height;
-    uint32_t *color = calloc(count, sizeof *color);
+    uint32_t *color = calloc(count, sizeof *color), *small = calloc(count, sizeof *small);
     float *depth = malloc(count * sizeof *depth);
     kb_canvas overlay = {0};
-    if (!color || !depth || !kb_canvas_init(&overlay, (int)width, (int)height)) {
+    if (!color || !small || !depth || !kb_canvas_init(&overlay, (int)width, (int)height)) {
         free(color);
+        free(small);
         free(depth);
         kb_canvas_free(&overlay);
         return false;
     }
     free(game->color);
+    free(game->small);
     free(game->depth);
     kb_canvas_free(&game->overlay);
     game->color = color;
+    game->small = small;
     game->depth = depth;
+    if (game->scale <= 0) game->scale = 1.0;
+    double cap = sqrt(MAX_PIXELS / (double)count);
+    if (game->scale > cap) game->scale = cap;
     game->overlay = overlay;
     game->width = width;
     game->height = height;
@@ -72,6 +136,8 @@ static bool live_start(kilix_game_host *host, void *user)
     game->session = kb_session_create(&game->options);
     if (!game->session) return false;
     kb_input_adapter_init(&game->input);
+    const char *log = getenv("KILIX_BILLIARDS_FRAME_LOG");
+    if (log && *log) game->frame_log = fopen(log, "w");
     return true;
 }
 
@@ -165,11 +231,35 @@ static bool live_render(kilix_game_host *host, void *user, double alpha)
     kb_scene_view view;
     kb_session_frame(game->session, game->width, game->height, &view, &game->overlay);
     kr3d_frame_result result = {.struct_size = sizeof result};
-    if (!kb_scene_render(game->scene, &view, game->width, game->height, game->color, game->depth, &game->overlay,
-                         &result))
-        return false;
-    return kittyts_present(kilix_game_host_terminal(host), (const uint8_t *)game->color, (int)game->width,
-                           (int)game->height);
+    double max_scale = fmin(1.0, sqrt(MAX_PIXELS / ((double)game->width * game->height)));
+    if (game->scale > max_scale) game->scale = max_scale;
+    unsigned rw3 = (unsigned)(game->width * game->scale + 0.5), rh3 = (unsigned)(game->height * game->scale + 0.5);
+    if (rw3 < 32) rw3 = 32;
+    if (rh3 < 32) rh3 = 32;
+    if (rw3 > game->width) rw3 = game->width;
+    if (rh3 > game->height) rh3 = game->height;
+    double t0 = now_s();
+    if (!kb_scene_render(game->scene, &view, rw3, rh3, game->small, game->depth, NULL, &result)) return false;
+    double spent = now_s() - t0;
+    if (!view.skip_world) {
+        /* Steer the pixel count toward the budget, gently. */
+        double want = game->scale * sqrt(RENDER_BUDGET_S / fmax(spent, 1e-3));
+        want = fmax(MIN_SCALE, fmin(max_scale, want));
+        game->scale += (want - game->scale) * 0.25;
+    }
+    upscale(game->small, rw3, rh3, game->color, game->width, game->height);
+    kb_canvas_composite(game->color, (int)game->width, (int)game->height, &game->overlay);
+    double t1 = now_s();
+    bool presented = kittyts_present(kilix_game_host_terminal(host), (const uint8_t *)game->color, (int)game->width,
+                                     (int)game->height);
+    if (game->frame_log) {
+        double t2 = now_s();
+        fprintf(game->frame_log, "frame=%lu size=%ux%u render=%ux%u scene_ms=%.1f compose_ms=%.1f present_ms=%.1f interval_ms=%.1f\n",
+                ++game->frames, game->width, game->height, rw3, rh3, spent * 1e3, (t1 - t0 - spent) * 1e3,
+                (t2 - t1) * 1e3, game->last_frame > 0 ? (t2 - game->last_frame) * 1e3 : 0.0);
+        game->last_frame = t2;
+    }
+    return presented;
 }
 
 static void live_stop(kilix_game_host *host, void *user)
@@ -177,6 +267,8 @@ static void live_stop(kilix_game_host *host, void *user)
     kb_live_game *game = user;
     (void)host;
     kb_input_adapter_close(&game->input);
+    if (game->frame_log) fclose(game->frame_log);
+    game->frame_log = NULL;
     kb_session_destroy(game->session);
     game->session = NULL;
     kb_scene_destroy(game->scene);
@@ -185,8 +277,10 @@ static void live_stop(kilix_game_host *host, void *user)
     game->gfx = NULL;
     kb_canvas_free(&game->overlay);
     free(game->color);
+    free(game->small);
     free(game->depth);
     game->color = NULL;
+    game->small = NULL;
     game->depth = NULL;
 }
 

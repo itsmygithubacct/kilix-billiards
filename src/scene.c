@@ -886,7 +886,12 @@ kb_scene *kb_scene_create(kb_gfx *gfx, const kb_physics_profile *profile)
     if (ok) { build_sights(s, &b); ok = upload(s, &b, &s->sights, "sight mesh"); }
     if (ok) { build_floor(s, &b); ok = upload(s, &b, &s->floor, "floor mesh"); }
     if (ok) { build_room(&b, s->tex_room != 0); ok = upload(s, &b, &s->room, "room mesh"); }
-    if (ok) { build_sphere(&b, 32, 24); ok = upload(s, &b, &s->sphere, "sphere mesh"); }
+    if (ok) {
+        /* The software rasterizer pays per triangle on every band. */
+        bool soft = kb_gfx_get_kind(gfx) == KB_GFX_SOFT;
+        build_sphere(&b, soft ? 24 : 32, soft ? 16 : 24);
+        ok = upload(s, &b, &s->sphere, "sphere mesh");
+    }
     if (ok) { build_quad(&b, -1, 1, -1, 1); ok = upload(s, &b, &s->blob, "blob mesh"); }
     if (ok) { build_quad(&b, 0, 1, -0.5f, 0.5f); ok = upload(s, &b, &s->line_quad, "line mesh"); }
     if (ok) { build_quad(&b, -1, 1, -1, 1); ok = upload(s, &b, &s->screen_quad, "screen mesh"); }

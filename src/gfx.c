@@ -2,9 +2,11 @@
 #include "kb_gfx_internal.h"
 
 #include <math.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static float srgb_decode(float c)
 {
@@ -64,32 +66,279 @@ kr3d_mat4 kb_gfx_mat4_inverse(kr3d_mat4 m, bool *ok)
 
 /* --- soft backend ------------------------------------------------------ */
 
+/* The software rasterizer is single-threaded, so the soft backend keeps one
+ * kr3d device per worker and renders the frame as horizontal bands in
+ * parallel.  Each band uses the full projection followed by an exact NDC
+ * remap of its rows, and kr3d clips triangles to every band's frustum, so
+ * the bands line up pixel for pixel. */
+
+#define SOFT_MAX_BANDS 16u
+
+typedef struct soft_band_job {
+    struct soft_device *owner;
+    unsigned index;
+    bool ok;
+    kr3d_frame_result result;
+} soft_band_job;
+
+#define SOFT_MAX_MESHES 64u
+
+typedef struct soft_bounds {
+    float c[3], r;
+    bool valid;
+} soft_bounds;
+
+typedef struct soft_device {
+    kr3d_device *dev[SOFT_MAX_BANDS];
+    soft_bounds bounds[SOFT_MAX_MESHES + 1];
+    unsigned count;
+    kr3d_frame_desc frame;
+    kr3d_draw_desc *draws;
+    size_t draw_count, draw_cap;
+    bool in_frame;
+} soft_device;
+
+static unsigned soft_thread_count(void)
+{
+    const char *env = getenv("KILIX_BILLIARDS_THREADS");
+    long n = env && *env ? strtol(env, NULL, 10) : sysconf(_SC_NPROCESSORS_ONLN);
+    if (n < 1) n = 1;
+    if (n > 8) n = 8;
+    return (unsigned)n;
+}
+
 static bool soft_mesh(void *d, const kr3d_mesh_desc *desc, kr3d_mesh_handle *out, kr3d_error *e)
 {
-    return kr3d_mesh_create(d, desc, out, e);
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) {
+        kr3d_mesh_handle h = 0;
+        if (!kr3d_mesh_create(s->dev[i], desc, &h, e)) return false;
+        if (i == 0) *out = h;
+        else if (h != *out) return false;
+    }
+    /* A bounding sphere lets each band skip meshes it cannot see. */
+    if (*out <= SOFT_MAX_MESHES && desc->vertex_count) {
+        float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f}, r2 = 0;
+        for (size_t v = 0; v < desc->vertex_count; ++v)
+            for (int k = 0; k < 3; ++k) {
+                lo[k] = fminf(lo[k], desc->vertices[v].position[k]);
+                hi[k] = fmaxf(hi[k], desc->vertices[v].position[k]);
+            }
+        soft_bounds *b = &s->bounds[*out];
+        for (int k = 0; k < 3; ++k) b->c[k] = 0.5f * (lo[k] + hi[k]);
+        for (size_t v = 0; v < desc->vertex_count; ++v) {
+            float dx = desc->vertices[v].position[0] - b->c[0], dy = desc->vertices[v].position[1] - b->c[1],
+                  dz = desc->vertices[v].position[2] - b->c[2];
+            r2 = fmaxf(r2, dx * dx + dy * dy + dz * dz);
+        }
+        b->r = sqrtf(r2) * 1.0001f + 1e-6f;
+        b->valid = true;
+    }
+    return true;
+}
+
+/* True when the mesh's bounding sphere lies wholly above or below the band
+ * whose clip transform is `pv` (projection * view). */
+static bool band_culls(const soft_device *s, const kr3d_draw_desc *dd, const kr3d_mat4 *pv)
+{
+    if (dd->mesh > SOFT_MAX_MESHES || !s->bounds[dd->mesh].valid) return false;
+    const soft_bounds *b = &s->bounds[dd->mesh];
+    const float *m = dd->model.m;
+    float c[3], scale = 0;
+    for (int k = 0; k < 3; ++k) c[k] = m[k] * b->c[0] + m[4 + k] * b->c[1] + m[8 + k] * b->c[2] + m[12 + k];
+    for (int col = 0; col < 3; ++col)
+        scale = fmaxf(scale, sqrtf(m[col * 4] * m[col * 4] + m[col * 4 + 1] * m[col * 4 + 1] +
+                                   m[col * 4 + 2] * m[col * 4 + 2]));
+    float r = b->r * scale;
+    const float *p = pv->m;
+    /* Rows of the clip transform (column-major storage). */
+    float ya[4] = {p[1], p[5], p[9], p[13]}, wa[4] = {p[3], p[7], p[11], p[15]};
+    for (int side = -1; side <= 1; side += 2) {
+        /* Plane w + side*y >= 0 keeps the band. */
+        float n[3] = {wa[0] + (float)side * ya[0], wa[1] + (float)side * ya[1], wa[2] + (float)side * ya[2]};
+        float d = n[0] * c[0] + n[1] * c[1] + n[2] * c[2] + wa[3] + (float)side * ya[3];
+        if (d < -r * sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2])) return true;
+    }
+    return false;
 }
 static bool soft_texture(void *d, const kr3d_texture_desc *desc, kr3d_texture_handle *out, kr3d_error *e)
 {
-    return kr3d_texture_create(d, desc, out, e);
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) {
+        kr3d_texture_handle h = 0;
+        if (!kr3d_texture_create(s->dev[i], desc, &h, e)) return false;
+        if (i == 0) *out = h;
+        else if (h != *out) return false;
+    }
+    return true;
 }
 static bool soft_texture_update(void *d, kr3d_texture_handle h, const kr3d_texture_update_desc *desc,
                                 kr3d_error *e)
 {
-    return kr3d_texture_update(d, h, desc, e);
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i)
+        if (!kr3d_texture_update(s->dev[i], h, desc, e)) return false;
+    return true;
 }
-static void soft_texture_destroy(void *d, kr3d_texture_handle h) { kr3d_texture_destroy(d, h); }
+static void soft_texture_destroy(void *d, kr3d_texture_handle h)
+{
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) kr3d_texture_destroy(s->dev[i], h);
+}
 static bool soft_material(void *d, const kr3d_material_desc *desc, kr3d_material_handle *out, kr3d_error *e)
 {
-    return kr3d_material_create(d, desc, out, e);
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) {
+        kr3d_material_handle h = 0;
+        if (!kr3d_material_create(s->dev[i], desc, &h, e)) return false;
+        if (i == 0) *out = h;
+        else if (h != *out) return false;
+    }
+    return true;
 }
-static void soft_material_destroy(void *d, kr3d_material_handle h) { kr3d_material_destroy(d, h); }
+static void soft_material_destroy(void *d, kr3d_material_handle h)
+{
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) kr3d_material_destroy(s->dev[i], h);
+}
 static bool soft_begin(void *d, const kr3d_frame_desc *desc, kr3d_error *e)
 {
-    return kr3d_frame_begin(d, desc, e);
+    soft_device *s = d;
+    (void)e;
+    if (s->in_frame) return false;
+    s->frame = *desc;
+    s->draw_count = 0;
+    s->in_frame = true;
+    return true;
 }
-static bool soft_draw(void *d, const kr3d_draw_desc *desc, kr3d_error *e) { return kr3d_draw(d, desc, e); }
-static bool soft_end(void *d, kr3d_frame_result *r, kr3d_error *e) { return kr3d_frame_end(d, r, e); }
-static void soft_destroy(void *d) { kr3d_device_destroy(d); }
+static bool soft_draw(void *d, const kr3d_draw_desc *desc, kr3d_error *e)
+{
+    soft_device *s = d;
+    (void)e;
+    if (!s->in_frame) return false;
+    if (s->draw_count == s->draw_cap) {
+        size_t cap = s->draw_cap ? s->draw_cap * 2 : 256;
+        kr3d_draw_desc *p = realloc(s->draws, cap * sizeof *p);
+        if (!p) return false;
+        s->draws = p;
+        s->draw_cap = cap;
+    }
+    s->draws[s->draw_count++] = *desc;
+    return true;
+}
+
+static unsigned worker_count(const soft_device *s)
+{
+    unsigned n = s->count;
+    /* Owned targets live inside one device; tiny frames are not worth it. */
+    if (!s->frame.color || !s->frame.depth || s->frame.height < 64u) return 1;
+    if (n > s->frame.height / 32u) n = s->frame.height / 32u;
+    return n ? n : 1;
+}
+
+/* Bands are interleaved across workers so that busy and quiet parts of the
+ * screen are shared evenly. */
+static unsigned band_total(const soft_device *s, unsigned workers)
+{
+    if (workers <= 1) return 1;
+    unsigned bands = workers * 3u;
+    if (bands > s->frame.height / 8u) bands = s->frame.height / 8u;
+    return bands < workers ? workers : bands;
+}
+
+static bool render_band(soft_device *s, kr3d_device *dev, unsigned band, unsigned bands, kr3d_frame_result *out)
+{
+    unsigned H = s->frame.height;
+    unsigned y0 = (unsigned)((uint64_t)H * band / bands), y1 = (unsigned)((uint64_t)H * (band + 1) / bands);
+    kr3d_frame_desc f = s->frame;
+    kr3d_error e = {0};
+    if (bands > 1) {
+        /* Rows y0..y1 of the frame cover NDC y from top to bottom. */
+        float top = 1.0f - 2.0f * (float)y0 / (float)H, bottom = 1.0f - 2.0f * (float)y1 / (float)H;
+        float scale = 2.0f / (top - bottom), centre = 0.5f * (top + bottom);
+        kr3d_mat4 remap = kr3d_mat4_identity();
+        remap.m[5] = scale;
+        remap.m[13] = -scale * centre;
+        f.projection = kr3d_mat4_mul(remap, s->frame.projection);
+        f.height = y1 - y0;
+        f.color = s->frame.color + (size_t)y0 * f.width;
+        f.depth = s->frame.depth + (size_t)y0 * f.width;
+    }
+    bool ok = kr3d_frame_begin(dev, &f, &e);
+    kr3d_mat4 pv = kr3d_mat4_mul(f.projection, f.view);
+    for (size_t i = 0; ok && i < s->draw_count; ++i)
+        if (bands == 1 || !band_culls(s, &s->draws[i], &pv)) ok = kr3d_draw(dev, &s->draws[i], &e);
+    kr3d_frame_result r = {.struct_size = sizeof r};
+    if (!kr3d_frame_end(dev, &r, &e)) ok = false;
+    if (ok) {
+        out->submitted_triangles += r.submitted_triangles;
+        out->rasterized_triangles += r.rasterized_triangles;
+        out->shaded_pixels += r.shaded_pixels;
+        if (bands == 1) {
+            out->color = r.color;
+            out->depth = r.depth;
+        }
+    }
+    return ok;
+}
+
+static void *soft_worker(void *arg)
+{
+    soft_band_job *job = arg;
+    soft_device *s = job->owner;
+    unsigned workers = worker_count(s), bands = band_total(s, workers);
+    job->ok = true;
+    job->result = (kr3d_frame_result){.struct_size = sizeof job->result};
+    for (unsigned b = job->index; b < bands; b += workers)
+        if (!render_band(s, s->dev[job->index], b, bands, &job->result)) job->ok = false;
+    return NULL;
+}
+
+static bool soft_end(void *d, kr3d_frame_result *r, kr3d_error *e)
+{
+    soft_device *s = d;
+    soft_band_job jobs[SOFT_MAX_BANDS];
+    pthread_t threads[SOFT_MAX_BANDS];
+    bool started[SOFT_MAX_BANDS] = {false};
+    unsigned n = worker_count(s);
+    (void)e;
+    if (!s->in_frame) return false;
+    s->in_frame = false;
+    for (unsigned i = 0; i < n; ++i) jobs[i] = (soft_band_job){s, i, false, {0}};
+    for (unsigned i = 1; i < n; ++i) started[i] = pthread_create(&threads[i], NULL, soft_worker, &jobs[i]) == 0;
+    (void)soft_worker(&jobs[0]);
+    for (unsigned i = 1; i < n; ++i) {
+        if (started[i]) (void)pthread_join(threads[i], NULL);
+        else (void)soft_worker(&jobs[i]);
+    }
+    bool ok = true;
+    kr3d_frame_result total = {.struct_size = sizeof total};
+    for (unsigned i = 0; i < n; ++i) {
+        ok = ok && jobs[i].ok;
+        total.submitted_triangles += jobs[i].result.submitted_triangles;
+        total.rasterized_triangles += jobs[i].result.rasterized_triangles;
+        total.shaded_pixels += jobs[i].result.shaded_pixels;
+    }
+    total.color = n > 1 ? s->frame.color : jobs[0].result.color;
+    total.depth = n > 1 ? s->frame.depth : jobs[0].result.depth;
+    total.width = s->frame.width;
+    total.height = s->frame.height;
+    if (r) {
+        size_t size = r->struct_size;
+        if (size > sizeof total) size = sizeof total;
+        memcpy(r, &total, size);
+        r->struct_size = size;
+    }
+    return ok;
+}
+
+static void soft_destroy(void *d)
+{
+    soft_device *s = d;
+    for (unsigned i = 0; i < s->count; ++i) kr3d_device_destroy(s->dev[i]);
+    free(s->draws);
+    free(s);
+}
 
 static const kb_gfx_ops soft_ops = {soft_mesh, soft_texture, soft_texture_update, soft_texture_destroy,
                                     soft_material, soft_material_destroy, soft_begin, soft_draw,
@@ -98,17 +347,27 @@ static const kb_gfx_ops soft_ops = {soft_mesh, soft_texture, soft_texture_update
 kb_gfx *kb_gfx_create_soft(unsigned max_width, unsigned max_height)
 {
     kb_gfx *g = calloc(1, sizeof(*g));
+    soft_device *s = calloc(1, sizeof *s);
     kr3d_error e = {0};
-    if (!g) return NULL;
+    if (!g || !s) {
+        free(g);
+        free(s);
+        return NULL;
+    }
     if (max_width < 2048u) max_width = 2048u;
     if (max_height < 2048u) max_height = 2048u;
     kr3d_device_desc desc = {sizeof desc, 64, 64, 128, max_width, max_height};
-    kr3d_device *d = NULL;
-    if (!kr3d_device_create(&desc, &d, &e)) {
+    unsigned want = soft_thread_count();
+    for (unsigned i = 0; i < want; ++i) {
+        if (!kr3d_device_create(&desc, &s->dev[i], &e)) break;
+        ++s->count;
+    }
+    if (!s->count) {
+        free(s);
         free(g);
         return NULL;
     }
-    g->device = d;
+    g->device = s;
     g->ops = &soft_ops;
     g->kind = KB_GFX_SOFT;
     return g;

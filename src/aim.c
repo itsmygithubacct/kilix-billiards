@@ -195,5 +195,5 @@ bool kb_strike(kb_physics_world *w, double angle, double power, double tip_x, do
 
 bool kb_strike_break(kb_physics_world *w, double angle, double power, double tip_x, double tip_y, double elevation)
 {
-    return strike(w, angle, power, tip_x, tip_y, elevation, 7.2);
+    return strike(w, angle, power, tip_x, tip_y, elevation, 8.5);
 }
