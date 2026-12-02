@@ -67,7 +67,9 @@ bool kb_ai_simulate(kb_physics_world *w, kb_pool_state *state, const kb_ai_shot 
     kb_pool_shot *rec = record ? record : &local;
     if (shot->place_cue) kb_physics_ball_set(w, 0, (kb_vec3){shot->cue_x, shot->cue_y, w->profile.ball_radius});
     kb_pool_shot_begin(rec, state, w, called);
-    if (!kb_strike(w, shot->angle, clampd(shot->power, 0.02, 1.0), shot->tip_x, shot->tip_y, shot->elevation))
+    bool (*hit)(kb_physics_world *, double, double, double, double, double) =
+        rec->is_break ? kb_strike_break : kb_strike;
+    if (!hit(w, shot->angle, clampd(shot->power, 0.02, 1.0), shot->tip_x, shot->tip_y, shot->elevation))
         return false;
     for (uint32_t tick = 0; tick < MAX_SIM_TICKS; ++tick) {
         if (!kb_physics_step(w)) return false;

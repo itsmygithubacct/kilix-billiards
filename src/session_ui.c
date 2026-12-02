@@ -25,6 +25,7 @@ typedef struct ui {
     kb_canvas *c;
     float w, h, u;
     bool contrast;
+    bool no_banner;
 } ui;
 
 void kb_ui_add_hit(kb_session *s, float x, float y, float w, float h, int id)
@@ -360,7 +361,7 @@ static void draw_stats(ui *g)
     const kb_stats *st = &s->stats;
     backdrop(g);
     float px, py;
-    centered_panel(g, 700, 560, &px, &py, "Statistics");
+    centered_panel(g, 700, 500, &px, &py, "Statistics");
     float y = py + 110 * g->u;
     float col[3] = {px + 60 * g->u, px + 380 * g->u, px + 560 * g->u};
     text(g, col[0], y, 15, C_DIM, KB_ALIGN_LEFT, "VS COMPUTER");
@@ -390,7 +391,7 @@ static void draw_stats(ui *g)
         text(g, col[0], y, 17, C_TEXT, KB_ALIGN_LEFT, lines[i]);
         y += 30 * g->u;
     }
-    text(g, g->w * 0.5f, fminf(g->h - 14 * g->u, py + 560 * g->u + 30 * g->u), 14, C_DIM, KB_ALIGN_CENTER,
+    text(g, g->w * 0.5f, fminf(g->h - 14 * g->u, py + 500 * g->u + 30 * g->u), 14, C_DIM, KB_ALIGN_CENTER,
          "ESC back");
 }
 
@@ -450,7 +451,8 @@ static void player_card(ui *g, int player, float x, float y, float w, bool right
     if (p->type == KB_GAME_EIGHT_BALL) {
         kb_group grp = p->state.group[player];
         if (grp == KB_GROUP_OPEN) {
-            (void)snprintf(sub, sizeof sub, p->state.phase == KB_POOL_BREAK ? "To break" : "Open table");
+            if (p->state.phase != KB_POOL_BREAK) (void)snprintf(sub, sizeof sub, "Open table");
+            else if (p->state.player == player) (void)snprintf(sub, sizeof sub, "To break");
         } else {
             unsigned left = kb_pool_group_remaining(&p->world, grp);
             if (left == 0) (void)snprintf(sub, sizeof sub, "On the 8");
@@ -568,6 +570,7 @@ static void hints(ui *g)
 static void draw_banner(ui *g)
 {
     kb_session *s = g->s;
+    if (g->no_banner) return;
     if (s->banner_t >= s->banner_len || (!s->banner[0] && !s->banner_sub[0])) return;
     double t = s->banner_t, fade = fmin(fmin(t / 0.18, (s->banner_len - t) / 0.35), 1.0);
     if (fade <= 0) return;
@@ -602,8 +605,9 @@ static void challenge_card(ui *g)
     kb_session *s = g->s;
     kb_play *p = &s->play;
     const kb_challenge *c = kb_challenge_get((unsigned)p->challenge);
-    float x = 20 * g->u, y = 18 * g->u, w = fminf(460 * g->u, g->w - 40 * g->u);
-    kb_canvas_fill_round_rect(g->c, x, y, w, 96 * g->u, 12 * g->u, kb_rgba(12, 14, 18, 200));
+    float x = 20 * g->u, y = 18 * g->u, w = fminf(540 * g->u, g->w - 90 * g->u);
+    bool hint = p->challenge_shots == 0 && p->phase == KB_TURN_AIM;
+    kb_canvas_fill_round_rect(g->c, x, y, w, (hint ? 124 : 96) * g->u, 12 * g->u, kb_rgba(12, 14, 18, 200));
     char t[96];
     (void)snprintf(t, sizeof t, "Trick shot %d: %s", p->challenge + 1, c->name);
     text(g, x + 16 * g->u, y + 28 * g->u, 18, C_GOLD, KB_ALIGN_LEFT, t);
@@ -611,11 +615,7 @@ static void challenge_card(ui *g)
     (void)snprintf(t, sizeof t, "Shot %u of %u   Par %u   Attempt %u", p->challenge_shots + 1 > c->limit ? c->limit : p->challenge_shots + 1,
                    c->limit, c->par, p->challenge_attempts);
     text(g, x + 16 * g->u, y + 80 * g->u, 13, C_DIM, KB_ALIGN_LEFT, t);
-    if (p->challenge_shots == 0 && p->phase == KB_TURN_AIM) {
-        kb_text_style st = style(g, 15, C_CYAN);
-        st.align = KB_ALIGN_CENTER;
-        (void)kb_text_draw(g->c, &st, g->w * 0.5f, g->h - 130 * g->u, c->hint);
-    }
+    if (hint) text(g, x + 16 * g->u, y + 106 * g->u, 14, C_CYAN, KB_ALIGN_LEFT, c->hint);
 }
 
 static void draw_hud(ui *g)
@@ -744,10 +744,11 @@ static void draw_game_over(ui *g)
     char title[64];
     if (p->cpu[1]) (void)snprintf(title, sizeof title, "%s", winner == 0 ? "You Win!" : "You Lose");
     else (void)snprintf(title, sizeof title, "%s Wins!", kb_ses_player_name(s, winner));
-    centered_panel(g, 560, 330 + 46 * (float)n, &px, &py, title);
+    centered_panel(g, 560, 360 + 46 * (float)n, &px, &py, title);
     float pw = 560 * g->u;
     if (pw > g->w - 24 * g->u) pw = g->w - 24 * g->u;
-    float y = py + 100 * g->u;
+    if (s->banner_sub[0]) text(g, g->w * 0.5f, py + 88 * g->u, 16, C_DIM, KB_ALIGN_CENTER, s->banner_sub);
+    float y = py + 130 * g->u;
     text(g, px + pw * 0.22f, y, 16, C_GOLD, KB_ALIGN_CENTER, kb_ses_player_name(s, 0));
     text(g, px + pw * 0.78f, y, 16, C_GOLD, KB_ALIGN_CENTER, kb_ses_player_name(s, 1));
     y += 40 * g->u;
@@ -758,7 +759,7 @@ static void draw_game_over(ui *g)
     stat_row(g, y, "Fouls", p->fouls[0], p->fouls[1], px, pw, true);
     y += 34 * g->u;
     stat_row(g, y, "Best run", p->best_run[0], p->best_run[1], px, pw, true);
-    menu_list(g, KB_SCREEN_GAME_OVER, items, n, g->w * 0.5f, py + 320 * g->u, 20, 44, true, 260 * g->u);
+    menu_list(g, KB_SCREEN_GAME_OVER, items, n, g->w * 0.5f, py + 350 * g->u, 20, 44, true, 260 * g->u);
 }
 
 static void draw_notice(ui *g)
@@ -775,7 +776,7 @@ static void draw_notice(ui *g)
 
 void kb_ui_draw(kb_session *s, kb_canvas *c)
 {
-    ui g = {s, c, (float)c->width, (float)c->height, 1.0f, s->prefs.high_contrast};
+    ui g = {s, c, (float)c->width, (float)c->height, 1.0f, s->prefs.high_contrast, false};
     g.u = fminf(g.h / 720.0f, g.w / 1180.0f);
     if (g.u < 0.42f) g.u = 0.42f;
     switch (kb_ses_top(s)) {
@@ -798,6 +799,7 @@ void kb_ui_draw(kb_session *s, kb_canvas *c)
         break;
     case KB_SCREEN_GAME_OVER:
         if (!s->play.replaying) {
+            g.no_banner = true;
             draw_hud(&g);
             s->hit_count = 0;
         }

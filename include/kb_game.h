@@ -54,5 +54,8 @@ int kb_terminal_run_content(bool practice,const kb_runtime_content *content);
 int kb_terminal_run_content_notice(bool practice,
                                    const kb_runtime_content *content,
                                    kb_notice_code initial_notice);
+struct kb_session_options;
+/* Runs the full game (title, menus, matches) in the terminal. */
+int kb_terminal_run_session(const struct kb_session_options *options);
 
 #endif

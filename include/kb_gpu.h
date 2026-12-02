@@ -23,5 +23,8 @@ bool kb_backend_parse(const char *text, kb_backend *out);
 int kb_gpu_run(bool practice);
 int kb_gpu_run_profile(bool practice,const kb_physics_profile *profile);
 int kb_gpu_run_content(bool practice,const kb_runtime_content *content);
+struct kb_session_options;
+/* Runs the full game in a Wayland window; 2 when the backend is unavailable. */
+int kb_gpu_run_session(const struct kb_session_options *options);
 
 #endif

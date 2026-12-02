@@ -9,6 +9,9 @@
 #include "kb_content.h"
 #include "kb_paths.h"
 #include "kb_render_assets.h"
+#include "kb_screenshot.h"
+#include "kb_session.h"
+#include "kb_store.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -236,6 +239,43 @@ static int asset_check(void){static const char*required[]={"content/physics-v1.j
 static bool runtime_content(kb_runtime_content*out)
 {char physics[4096],rules[4096],table[4096],error[128]={0};if(content_paths(physics,rules,table)&&kb_runtime_content_load_canonical(physics,rules,table,out,error,sizeof error))return true;fprintf(stderr,"startup: invalid runtime content: %s\n",error);return false;}
 
+/* The renderer preference applies when no --renderer/--backend is given. */
+static kb_backend preferred_backend(const kb_options*o){
+    kb_storage st;kb_prefs prefs;bool missing=false;kb_backend b=o->backend;
+    if(o->backend_explicit)return b;
+    kb_storage_open(&st,NULL);
+    if(kb_storage_load_prefs(&st,&prefs,&missing)&&!missing){
+        if(prefs.renderer==KB_RENDERER_PREF_GPU)b=KB_BACKEND_OPENGL;
+        else if(prefs.renderer==KB_RENDERER_PREF_TERMINAL)b=KB_BACKEND_SCALAR;
+    }
+    kb_storage_close(&st);
+    return b;
+}
+
+static int run_interactive(const kb_options*options){
+    kb_runtime_content content;kb_session_options so;kb_backend backend;bool fallback=false;
+    if(!runtime_content(&content))return 1;
+    kb_session_options_default(&so);
+    so.content=&content;
+    so.opponent=options->opponent;
+    so.difficulty=options->difficulty;
+    so.game=options->game==1?KB_GAME_NINE_BALL:KB_GAME_EIGHT_BALL;
+    if(options->practice)so.launch=KB_LAUNCH_PRACTICE;
+    else if(options->game>=0||options->opponent>=0||options->difficulty>=0)so.launch=KB_LAUNCH_NEW_GAME;
+    else if(options->match)so.launch=KB_LAUNCH_MATCH;
+    else so.launch=KB_LAUNCH_TITLE;
+    backend=preferred_backend(options);
+    if(backend==KB_BACKEND_OPENGL)return kb_gpu_run_session(&so);
+    if(backend==KB_BACKEND_AUTO&&kb_gpu_available()){
+        int result=kb_gpu_run_session(&so);
+        if(result!=2)return result;
+        fallback=true;
+    }
+    else if(backend==KB_BACKEND_AUTO)fallback=true;
+    so.initial_notice=fallback?KB_NOTICE_BACKEND_FALLBACK:KB_NOTICE_NONE;
+    return kb_terminal_run_session(&so);
+}
+
 int kb_app_run(const kb_options *options) {
     if(options==NULL) return 2;
     switch(options->mode) {
@@ -246,16 +286,10 @@ int kb_app_run(const kb_options *options) {
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);
     case KB_RUN_ASSET_CHECK:return asset_check();
-    case KB_RUN_INTERACTIVE:{kb_runtime_content content;bool fallback=false;if(!runtime_content(&content))return 1;
-        if(options->backend==KB_BACKEND_OPENGL)return kb_gpu_run_content(options->practice,&content);
-        if(options->backend==KB_BACKEND_AUTO&&kb_gpu_available()){
-            int result=kb_gpu_run_content(options->practice,&content);
-            if(result!=2)return result;
-            fallback=true;
-        }
-        else if(options->backend==KB_BACKEND_AUTO)fallback=true;
-        return kb_terminal_run_content_notice(options->practice,&content,
-            fallback?KB_NOTICE_BACKEND_FALLBACK:KB_NOTICE_NONE);}
+    case KB_RUN_SCREENSHOT:{kb_runtime_content content;if(!runtime_content(&content))return 1;
+        return kb_screenshot_run(options->output_path,options->scene_id,options->width,options->height,
+                                 options->backend==KB_BACKEND_OPENGL,&content);}
+    case KB_RUN_INTERACTIVE:return run_interactive(options);
     }
     return 2;
 }

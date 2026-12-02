@@ -163,7 +163,8 @@ bool kb_aim_predict(const kb_physics_world *w, double angle, double follow, kb_a
     return true;
 }
 
-bool kb_strike(kb_physics_world *w, double angle, double power, double tip_x, double tip_y, double elevation)
+static bool strike(kb_physics_world *w, double angle, double power, double tip_x, double tip_y, double elevation,
+                   double max_speed)
 {
     kb_ball *cue = &w->balls[0];
     if (!w || !cue->active || cue->pocketed || !isfinite(angle) || !(power > 0) || power > 1.0) return false;
@@ -174,7 +175,7 @@ bool kb_strike(kb_physics_world *w, double angle, double power, double tip_x, do
     }
     if (elevation < 0) elevation = 0;
     if (elevation > 1) elevation = 1;
-    double speed = power * 4.6 * cos(elevation * 0.35);
+    double speed = power * max_speed * cos(elevation * 0.35);
     double r = w->profile.ball_radius;
     double c = cos(angle), s = sin(angle);
     /* A tip offset of h (as a share of the half radius) gives spin
@@ -185,4 +186,14 @@ bool kb_strike(kb_physics_world *w, double angle, double power, double tip_x, do
     cue->angular_velocity = (kb_vec3){-s * roll, c * roll, english};
     cue->sleep_ticks = 0;
     return true;
+}
+
+bool kb_strike(kb_physics_world *w, double angle, double power, double tip_x, double tip_y, double elevation)
+{
+    return strike(w, angle, power, tip_x, tip_y, elevation, 4.6);
+}
+
+bool kb_strike_break(kb_physics_world *w, double angle, double power, double tip_x, double tip_y, double elevation)
+{
+    return strike(w, angle, power, tip_x, tip_y, elevation, 7.2);
 }

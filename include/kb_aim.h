@@ -53,5 +53,9 @@ double kb_aim_sweep(const kb_physics_world *world, const double from[2], const d
 /* Applies a cue strike to the cue ball: angle in radians, power 0..1, tip
  * offsets -1..1 (side, follow) and elevation 0..1. */
 bool kb_strike(kb_physics_world *world, double angle, double power, double tip_x, double tip_y, double elevation);
+/* Same, for the opening break: a full break stroke is faster than any
+ * normal shot (power 1 = 7.2 m/s rather than 4.6 m/s). */
+bool kb_strike_break(kb_physics_world *world, double angle, double power, double tip_x, double tip_y,
+                     double elevation);
 
 #endif

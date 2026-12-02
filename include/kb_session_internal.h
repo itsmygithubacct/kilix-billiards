@@ -48,6 +48,7 @@ typedef struct kb_hit_region {
 
 typedef struct kb_strike_params {
     double angle, power, tip_x, tip_y, elevation;
+    bool is_break;
 } kb_strike_params;
 
 typedef struct kb_play {

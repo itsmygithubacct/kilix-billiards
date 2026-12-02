@@ -455,7 +455,10 @@ static void begin_turn(kb_session *s)
         p->phase = KB_TURN_OVER;
         return;
     }
-    if (p->state.phase == KB_POOL_BALL_IN_HAND && (!p->world.balls[0].active || p->world.balls[0].pocketed))
+    if (p->state.phase == KB_POOL_BALL_IN_HAND &&
+        (!p->world.balls[0].active || p->world.balls[0].pocketed ||
+         !kb_pool_cue_placement_valid(&p->world, p->state.kitchen, p->world.balls[0].position.x,
+                                      p->world.balls[0].position.y)))
         default_cue_position(p);
     if (!p->world.balls[0].active || p->world.balls[0].pocketed) default_cue_position(p);
     if (p->cpu[p->state.player]) {
@@ -472,6 +475,7 @@ static void begin_turn(kb_session *s)
     }
     p->tip_x = p->tip_y = 0;
     p->elevation = 0;
+    if (p->state.phase == KB_POOL_BREAK) p->power = 0.9;
     if (p->state.phase == KB_POOL_BALL_IN_HAND) {
         p->place_kitchen = p->state.kitchen;
         p->place_x = p->world.balls[0].position.x;
@@ -511,7 +515,10 @@ static void fire(kb_session *s)
         p->can_undo = true;
     }
     kb_pool_shot_begin(&p->rec, &p->state, &p->world, called_for_shot(p));
-    if (!kb_strike(&p->world, sp->angle, clampd(sp->power, 0.02, 1.0), sp->tip_x, sp->tip_y, sp->elevation)) {
+    p->strike.is_break = p->rec.is_break;
+    p->replay_strike.is_break = p->rec.is_break;
+    if (!(sp->is_break ? kb_strike_break : kb_strike)(&p->world, sp->angle, clampd(sp->power, 0.02, 1.0), sp->tip_x,
+                                                      sp->tip_y, sp->elevation)) {
         begin_turn(s);
         return;
     }
@@ -528,7 +535,7 @@ static void human_fire(kb_session *s)
 {
     kb_play *p = &s->play;
     if (p->phase != KB_TURN_AIM) return;
-    kb_strike_params sp = {p->aim, clampd(p->power, 0.03, 1.0), p->tip_x, p->tip_y, p->elevation};
+    kb_strike_params sp = {p->aim, clampd(p->power, 0.03, 1.0), p->tip_x, p->tip_y, p->elevation, false};
     start_stroke(s, sp);
 }
 
@@ -642,6 +649,7 @@ static void resolve_shot(kb_session *s)
     }
     p->last = r;
     p->have_result = true;
+    if (was_break && p->power > 0.6) p->power = 0.5;
     p->have_replay = true;
     if (r.respot_ball != KB_POOL_NO_BALL) (void)kb_pool_spot_ball(&p->world, r.respot_ball);
     unsigned scored = popcount16(r.scored);
@@ -681,7 +689,9 @@ static void resolve_shot(kb_session *s)
         case KB_POOL_EVENT_LOSS_THREE_FOULS: (void)snprintf(sub, sizeof sub, "Three fouls in a row."); break;
         case KB_POOL_EVENT_WIN_BREAK_NINE: (void)snprintf(sub, sizeof sub, "The 9 on the break!"); break;
         case KB_POOL_EVENT_RACK_CLEARED: (void)snprintf(sub, sizeof sub, "Rack cleared in %u shots.", p->shots[0]); break;
-        default: (void)snprintf(sub, sizeof sub, "%s", p->type == KB_GAME_NINE_BALL ? "The 9 is down." : "The 8 is down."); break;
+        default:
+            (void)snprintf(sub, sizeof sub, "%s potted the %s.", winner, p->type == KB_GAME_NINE_BALL ? "9" : "8");
+            break;
         }
         char title[64];
         if (r.event == KB_POOL_EVENT_RACK_CLEARED) (void)snprintf(title, sizeof title, "Rack cleared!");
@@ -816,7 +826,7 @@ static void update_cpu(kb_session *s, double dt)
         p->tip_y = p->ai_shot.tip_y * e;
         if (t >= 1 && p->phase_t > 1.2) {
             kb_strike_params sp = {p->ai_shot.angle, p->ai_shot.power, p->ai_shot.tip_x, p->ai_shot.tip_y,
-                                   p->ai_shot.elevation};
+                                   p->ai_shot.elevation, false};
             start_stroke(s, sp);
         }
         break;
@@ -983,6 +993,18 @@ static void desired_camera(kb_session *s)
     /* Behind the cue ball, looking along the aim. */
     double yaw = p->aim + c->yaw_offset;
     double pitch = clampd(c->pitch, 0.08, 1.35), d = 0.95 * c->zoom;
+    {
+        /* Look over the rail when the cue ball is close to a cushion. */
+        double bx = -cos(yaw), by = -sin(yaw), back = 1e9;
+        double hw = w->profile.table_half_width, hl = w->profile.table_half_length;
+        if (fabs(bx) > 1e-6) back = fmin(back, ((bx > 0 ? hw : -hw) - cx) / bx);
+        if (fabs(by) > 1e-6) back = fmin(back, ((by > 0 ? hl : -hl) - cy) / by);
+        double hd = d * cos(pitch);
+        if (back < hd) {
+            double need = atan(0.045 / fmax(back, 0.004));
+            pitch = fmax(pitch, fmin(need, 1.3));
+        }
+    }
     c->want_eye[0] = cx - cos(yaw) * d * cos(pitch);
     c->want_eye[1] = cy - sin(yaw) * d * cos(pitch);
     c->want_eye[2] = 0.03 + d * sin(pitch);
@@ -1151,7 +1173,8 @@ static void start_replay(kb_session *s)
     if (!p->have_replay) return;
     p->replay_world = p->replay_start;
     const kb_strike_params *sp = &p->replay_strike;
-    if (!kb_strike(&p->replay_world, sp->angle, clampd(sp->power, 0.02, 1.0), sp->tip_x, sp->tip_y, sp->elevation))
+    if (!(sp->is_break ? kb_strike_break : kb_strike)(&p->replay_world, sp->angle, clampd(sp->power, 0.02, 1.0),
+                                                      sp->tip_x, sp->tip_y, sp->elevation))
         return;
     kb_audio_runtime_add_strike(&s->aframe, &p->replay_world, false);
     p->replaying = true;
