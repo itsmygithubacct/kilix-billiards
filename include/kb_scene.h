@@ -71,6 +71,7 @@ typedef struct kb_scene_view {
     int flash_count;
     float time;
     bool show_room;
+    bool skip_world; /* only clear and draw the overlay (full-screen menus) */
 } kb_scene_view;
 
 typedef struct kb_scene kb_scene;

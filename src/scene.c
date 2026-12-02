@@ -1134,13 +1134,14 @@ bool kb_scene_render(kb_scene *s, const kb_scene_view *v, unsigned width, unsign
     if (!kb_gfx_begin(s->gfx, &f)) return fail(s, "frame begin");
     kr3d_mat4 id = kr3d_mat4_identity();
     bool ok = true;
+    if (v->skip_world) goto overlay_only;
     if (v->show_room) ok = draw(s, &s->room, s->m_room, id) && draw(s, &s->floor, s->m_floor, id);
     ok = ok && draw(s, &s->body, s->m_body, id) && draw(s, &s->rails, s->m_wood, id) &&
          draw(s, &s->cloth, s->m_cloth, id) && draw(s, &s->cushions, s->m_cushion, id) &&
          draw(s, &s->pockets, s->m_pocket, id) && draw(s, &s->rims, s->m_rim, id) &&
          draw(s, &s->sights, s->m_sight, id);
     /* Cloth spots. */
-    ok = ok && draw(s, &s->disc, s->m_spot, trs(0, 0.48f, 0.0005f, 0, 0.009f, 0.009f, 1)) &&
+    ok = ok && draw(s, &s->disc, s->m_spot, trs(0, s->L * 0.5f, 0.0005f, 0, 0.009f, 0.009f, 1)) &&
          draw(s, &s->disc, s->m_spot, trs(0, -s->L * 0.5f, 0.0005f, 0, 0.009f, 0.009f, 1));
     /* Pocket highlight and flashes. */
     if (ok && v->highlight_pocket >= 0 && v->highlight_pocket < (int)KB_POCKET_COUNT) {
@@ -1191,6 +1192,7 @@ bool kb_scene_render(kb_scene *s, const kb_scene_view *v, unsigned width, unsign
              draw(s, &s->sphere, s->m_ghost, trs((float)v->ghost_x, (float)v->ghost_y, s->r, 0, s->r, s->r, s->r));
     }
     if (ok && v->show_cue && w->balls[0].active && !w->balls[0].pocketed) ok = draw_cue(s, v, &w->balls[0]);
+overlay_only:
     if (ok && gl && overlay && s->m_overlay) {
         /* Full-screen quad: model = inverse(P*V) maps NDC back to world. */
         bool inv_ok = false;
