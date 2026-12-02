@@ -30,7 +30,7 @@ override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
 BUILD_DIR = build
 BIN_DIR = bin
 BIN = $(BIN_DIR)/kilix-billiards
-GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c
+GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c src/gfx_gl.c
 SRC_BASE = $(filter-out $(GPU_ALL_SRC),$(wildcard src/*.c src/physics/*.c))
 ENABLE_GPU ?= auto
 GPU_PACKAGES = wayland-client wayland-egl wayland-protocols xkbcommon egl gl
@@ -52,7 +52,7 @@ GPU_PROTOCOL_SOURCE = $(GPU_GENERATED_DIR)/xdg-shell-protocol.c
 GPU_PROTOCOL_OBJ = $(GPU_GENERATED_DIR)/xdg-shell-protocol.o
 KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_DIR)/build/libkilix-render-3d-gl.a
 ifeq ($(GPU_ENABLED),1)
-SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c
+SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c src/gfx_gl.c
 GPU_EXTRA_OBJ = $(GPU_PROTOCOL_OBJ)
 GPU_EXTRA_LIB = $(KILIX_RENDER_3D_GL_LIB)
 override CPPFLAGS += -DKB_HAVE_GPU=1 -I$(GPU_GENERATED_DIR) $(shell pkg-config --cflags $(GPU_PACKAGES))
@@ -64,14 +64,14 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
+TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance
 TEST_RULES_NAMES = test_rules test_scenarios
 TEST_REPLAY_NAMES = test_replay_verify
 TEST_PROPERTY_NAMES = test_property
 TEST_FUZZ_NAMES = test_fuzz_smoke
-TEST_RENDER_NAMES = test_ball_texture test_render test_gpu_render test_render_assets
+TEST_RENDER_NAMES = test_scene test_ball_texture test_render test_gpu_render test_render_assets
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
 DOC_FILES = README.md docs/CONTENT.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
@@ -89,6 +89,8 @@ AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue
 	ball-contact-soft ball-contact-medium ball-contact-hard cushion-soft cushion-medium cushion-hard scratch turn loss \
 	ui-move ui-confirm ambience music ui-back title-music match-music
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
+GRAPHICS_NAMES = felt wood cue room floor title emblem
+GRAPHICS_ASSETS = $(addprefix assets/graphics/,$(addsuffix .png,$(GRAPHICS_NAMES)))
 CONTACT_SHEET_DIR ?= $(BUILD_DIR)/contact-sheet
 SCALAR_GOLDEN_SCENES = aim transform clipping depth uv lighting-material ball-orientation-livery shadow ui
 INSTALL_MANIFEST_REL = $(patsubst /%,%,$(docdir))/.install-manifest.sha256
@@ -100,6 +102,8 @@ INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
 	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/PROVENANCE.md \
+	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/prompts.json \
+	$(addprefix $(patsubst /%,%,$(gamesdatadir))/assets/graphics/,$(notdir $(GRAPHICS_ASSETS))) \
 	$(addprefix $(patsubst /%,%,$(gamesdatadir))/assets/audio/,$(notdir $(AUDIO_ASSETS))) \
 	$(addprefix $(patsubst /%,%,$(docdir))/,$(notdir $(DOC_FILES))) \
 	$(patsubst /%,%,$(docdir))/LICENSE \
@@ -217,7 +221,8 @@ install: $(BIN) $(AUDIO_ASSETS)
 	$(INSTALL) -m 0644 content/physics-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 content/render-assets-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
-	$(INSTALL) -m 0644 assets/graphics/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/graphics/"
+	$(INSTALL) -m 0644 assets/graphics/PROVENANCE.md assets/graphics/prompts.json $(GRAPHICS_ASSETS) \
+		"$(DESTDIR)$(gamesdatadir)/assets/graphics/"
 	$(INSTALL) -m 0644 $(AUDIO_ASSETS) "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 $(DOC_FILES) LICENSE "$(DESTDIR)$(docdir)/"
 	$(INSTALL) -m 0644 docs/kilix-billiards.6 "$(DESTDIR)$(mandir)/man6/"

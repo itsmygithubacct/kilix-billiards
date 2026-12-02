@@ -1,24 +1,118 @@
 #include "kb_ball_texture.h"
 
+#include "kb_canvas.h"
+#include "kb_font.h"
+
+#include <math.h>
+#include <stdio.h>
 #include <stddef.h>
 
-static uint32_t color(unsigned r,unsigned g,unsigned b)
-{return(uint32_t)r|((uint32_t)g<<8u)|((uint32_t)b<<16u)|UINT32_C(0xff000000);}
+#define KB_PI 3.14159265358979323846
 
-static uint16_t digit(unsigned d)
-{static const uint16_t shapes[10]={0x7b6f,0x2492,0x73e7,0x79e7,0x4bc9,0x79cf,0x7bcf,0x4927,0x7bef,0x79ef};return d<10u?shapes[d]:0;}
+/* Classic pool colors (1-7 solids, 8 black, 9-15 matching stripes). */
+static const uint8_t ball_rgb[16][3] = {
+    {246, 243, 232}, {250, 196, 22}, {28, 72, 182},  {208, 32, 36},  {104, 52, 156}, {244, 112, 24},
+    {18, 132, 72},   {128, 24, 34},  {20, 20, 24},   {250, 196, 22}, {28, 72, 182},  {208, 32, 36},
+    {104, 52, 156},  {244, 112, 24}, {18, 132, 72},  {128, 24, 34},
+};
 
-static void draw_digit(uint32_t*p,uint32_t w,uint32_t h,int cx,int cy,
-                       unsigned d,int scale)
-{uint16_t shape=digit(d);int x,y;for(y=0;y<5;++y)for(x=0;x<3;++x)if(shape&(uint16_t)(1u<<(unsigned)(y*3+x))){int xx,yy;for(yy=0;yy<scale;++yy)for(xx=0;xx<scale;++xx){int px=cx+(x-1)*scale+xx,py=cy+(y-2)*scale+yy;if(px>=0&&py>=0&&px<(int)w&&py<(int)h)p[(size_t)py*w+(size_t)px]=color(12,12,15);}}}
-
-bool kb_ball_texture_generate(uint8_t id,uint32_t*p,uint32_t w,uint32_t h)
+uint32_t kb_ball_color(uint8_t id)
 {
- static const uint32_t palette[8]={0,0xe4bd21,0x315bb5,0xc83c32,0x6c4297,0xe77924,0x278653,0x7c2025};
- uint32_t base,white=color(244,242,232);uint32_t x,y;if(!p||id>=16u||w<32u||h<16u)return false;
- if(id==0u)base=white;else if(id==8u)base=color(28,29,34);else{uint32_t c=palette[id&7u];base=color(c>>16u,(c>>8u)&255u,c&255u);}
- for(y=0;y<h;++y)for(x=0;x<w;++x){bool stripe=id>=9u&&id<=15u;p[(size_t)y*w+x]=(stripe&&(y<h*3u/10u||y>h*7u/10u))?white:base;}
- if(id==0u){p[(size_t)(h/2u)*w+w/4u]=color(190,35,35);return true;}
- for(unsigned face=0;face<2u;++face){int cx=(int)((face?3u:1u)*w/4u),cy=(int)(h/2u),radius=(int)(h/5u);for(int yy=-radius;yy<=radius;++yy)for(int xx=-radius;xx<=radius;++xx)if(xx*xx+yy*yy<=radius*radius){int px=cx+xx,py=cy+yy;if(px>=0&&py>=0&&px<(int)w&&py<(int)h)p[(size_t)py*w+(size_t)px]=white;}int scale=(int)(h/16u);if(scale<1)scale=1;if(id>=10u){draw_digit(p,w,h,cx-scale*2,cy,id/10u,scale);draw_digit(p,w,h,cx+scale*2,cy,id%10u,scale);}else draw_digit(p,w,h,cx,cy,id,scale);}
- return true;
+    if (id >= 16u) id = 0;
+    return kb_rgb(ball_rgb[id][0], ball_rgb[id][1], ball_rgb[id][2]);
+}
+
+static uint32_t ivory(void) { return kb_rgb(246, 243, 232); }
+
+/* Number label rendered once per ball into a small coverage canvas that is
+ * then sampled through a gnomonic projection on the sphere. */
+static bool make_label(uint8_t id, kb_canvas *label)
+{
+    char text[4];
+    if (!kb_canvas_init(label, 128, 128)) return false;
+    kb_canvas_clear(label, 0);
+    (void)snprintf(text, sizeof text, "%u", (unsigned)id);
+    kb_text_style st = kb_text_style_make(id >= 10 ? 46.0f : 54.0f, kb_rgb(255, 255, 255));
+    st.weight = 0.17f;
+    st.tracking = -0.06f;
+    st.align = KB_ALIGN_CENTER;
+    (void)kb_text_draw(label, &st, 64.0f, 64.0f + st.size * 0.5f, text);
+    return true;
+}
+
+static float label_coverage(const kb_canvas *label, double a, double b)
+{
+    /* a,b in tangent units; the label canvas spans [-0.5, 0.5]. */
+    double fx = (a / 1.0 + 0.5) * 128.0 - 0.5, fy = (0.5 - b / 1.0) * 128.0 - 0.5;
+    int x0 = (int)floor(fx), y0 = (int)floor(fy);
+    double tx = fx - x0, ty = fy - y0;
+    double sum = 0;
+    for (int dy = 0; dy < 2; ++dy)
+        for (int dx = 0; dx < 2; ++dx) {
+            int x = x0 + dx, y = y0 + dy;
+            if (x < 0 || y < 0 || x >= 128 || y >= 128) continue;
+            double w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty);
+            sum += w * (double)(label->px[(size_t)y * 128u + (size_t)x] >> 24u) / 255.0;
+        }
+    return (float)sum;
+}
+
+static void accumulate(double acc[3], uint32_t c, double w)
+{
+    acc[0] += w * (double)(c & 255u);
+    acc[1] += w * (double)((c >> 8u) & 255u);
+    acc[2] += w * (double)((c >> 16u) & 255u);
+}
+
+bool kb_ball_texture_generate(uint8_t id, uint32_t *p, uint32_t w, uint32_t h)
+{
+    kb_canvas label = {0};
+    if (!p || id >= 16u || w < 32u || h < 16u) return false;
+    bool has_label = id != 0 && make_label(id, &label);
+    uint32_t base = kb_ball_color(id), white = ivory();
+    bool stripe = id >= 9u;
+    const double disc = 0.43;      /* angular radius of the number disc */
+    const double band = 0.50;      /* stripe half-height (|z| < band) */
+    const int ss = 3;              /* supersampling per axis */
+    for (uint32_t y = 0; y < h; ++y) {
+        for (uint32_t x = 0; x < w; ++x) {
+            double acc[3] = {0, 0, 0};
+            for (int sy = 0; sy < ss; ++sy)
+                for (int sx = 0; sx < ss; ++sx) {
+                    double u = ((double)x + ((double)sx + 0.5) / ss) / (double)w;
+                    double v = ((double)y + ((double)sy + 0.5) / ss) / (double)h;
+                    double theta = u * 2.0 * KB_PI, phi = v * KB_PI;
+                    double dx = sin(phi) * cos(theta), dy = sin(phi) * sin(theta), dz = cos(phi);
+                    uint32_t c = base;
+                    if (stripe) c = fabs(dz) < band ? base : white;
+                    if (id == 0) {
+                        /* Six tiny marks make cue-ball spin readable. */
+                        static const double marks[6][3] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0},
+                                                           {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+                        for (int m = 0; m < 6; ++m) {
+                            double d = dx * marks[m][0] + dy * marks[m][1] + dz * marks[m][2];
+                            if (d > cos(0.085)) c = kb_rgb(196, 36, 40);
+                        }
+                    } else if (has_label) {
+                        for (int face = 0; face < 2; ++face) {
+                            double cx = face ? -1.0 : 1.0;
+                            double dotc = dx * cx;
+                            if (dotc <= cos(disc)) continue;
+                            c = white;
+                            /* Tangent basis: e1 around the equator, e2 toward +z. */
+                            double a = (dy * (face ? -1.0 : 1.0)) / dotc, b = dz / dotc;
+                            double scale = 1.0 / (2.0 * tan(disc) * 0.92);
+                            float cov = label_coverage(&label, a * scale, b * scale);
+                            if (cov > 0) c = kb_color_mix(c, kb_rgb(16, 16, 20), cov);
+                        }
+                    }
+                    accumulate(acc, c, 1.0);
+                }
+            double n = (double)(ss * ss);
+            p[(size_t)y * w + x] = kb_rgb((unsigned)(acc[0] / n + 0.5), (unsigned)(acc[1] / n + 0.5),
+                                          (unsigned)(acc[2] / n + 0.5));
+        }
+    }
+    kb_canvas_free(&label);
+    return true;
 }

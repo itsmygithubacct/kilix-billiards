@@ -1,0 +1,44 @@
+[
+  {
+    "file": "felt.png",
+    "prompt": "Square game material texture, straight-on macro capture of light neutral gray worsted-wool billiard cloth. Fill the entire square with the fabric. Nominal sRGB 200,200,200, with delicate fine wool fibers and very fine weave under perfectly diffuse flat light. Contrast subtle, within approximately eight percent of midtone. No vignette, lighting gradient, perspective, shadows, folds, pills, lint, stains or background. Texture should loop seamlessly across both horizontal and vertical edges.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Converted to neutral gray centered at sRGB 200, flattened broad lighting variation, blended overlapping edges in both axes, and offset the resized tile by half its width and height. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "wood.png",
+    "prompt": "Photorealistic 4:1 game material texture of dark polished walnut/mahogany billiard rail hardwood. Orthographic surface image. Entire rectangle is wood. Long fine straight dark warm grain runs perfectly horizontally from left to right with no plank boundaries. Soft even diffuse lighting, no reflections or vignette or knots. Left and right edges must connect seamlessly, with long continuous grain and matching color. If the canvas cannot be 4:1, keep the design unchanged in a broad centered horizontal band.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Cropped to a wide strip, blended the overlapping horizontal edges to carry the grain across the join, and resized. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "cue.png",
+    "prompt": "Orthographic UV material atlas for a billiard cue, a rectangular unwrapped strip as wide and short as possible. The entire image is cue materials. A flat full-bleed rectangle with straight vertical material transitions, no tapered stick silhouette, no perspective, no mockup, no surrounding background. From exact left edge to exact right edge: 0–3% black rubber bumper; 3–25% dark ebony butt sleeve with a few original geometric ivory and brass diamonds and stripes; 25–45% black linen wrap with subtle crosshatch; 45–65% rosewood forearm with four long light maple inlay points aligned horizontally; 65–67% thin silver joint ring; 67–97% pale maple shaft with faint horizontal grain; 97–99% white ferrule; 99–100% blue chalked leather tip. Broad central horizontal band must include the complete left-to-right progression and all inlays. Flat even lighting.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Split the generated atlas at material boundaries, resized each section to the requested proportion rounded to whole pixels, and assembled the strip. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "title.png",
+    "prompt": "Landscape 16:9 photographic title key art. Moody low three-quarter view along a real original pool table in a dim, cozy lounge. Deep green billiard cloth and dark polished wooden rails. A single warm pendant lamp above the right half. Near the right side of the image and in crisp focus, one plain white cue ball and a few plain solid colored object balls with clean unmarked surfaces. A wooden cue stick enters from the lower right with its tip on the table. Warm softly blurred background bokeh. Keep the entire left 40 percent darker, subdued and calm for a menu overlay, lights and the focal composition weighted right. Photorealistic materials, detailed felt and subtle reflections. No people.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Center-cropped to a 16:9 frame and resized. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "emblem.png",
+    "prompt": "Square transparent icon canvas. Center one original circular billiards badge, symmetrical and fully in frame with even padding all around. Clean precise flat vector-like graphic with subtle bevel: a deep green circular field, a thin warm gold perimeter ring, a stylized ivory cue ball in the center crossed by two symmetric diagonal slender wooden billiard cue sticks. Cue sticks stay completely inside the ring. Crisp clean edges. Actual transparent alpha everywhere outside the badge. The ivory ball is plain. The result is an ornamental emblem, with strictly no lettering or brand identification.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Cleaned stray alpha pixels, normalized the generated alpha while preserving antialiased edges, then resized and centered the badge on a transparent canvas. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "room.png",
+    "prompt": "Ultra-wide 4:1 cylindrical 360-degree environment texture for a billiards lounge, at table height. Level camera, horizon at 55 percent of frame height, dark and cozy panoramic sweep of rich wood paneling, brick, a bar shelf with soft warm out-of-focus amber lights, and unobtrusive framed abstract pictures. Heavily diffuse shallow-depth-of-field blur throughout, with nothing legible and few bright spots. The left and right edges connect around the room seamlessly with matching dark paneled wall, light levels, and architectural line heights. No people, bright windows or focal foreground objects. If the canvas cannot be 4:1, compose all essential content in the broad central horizontal band.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Cropped vertically to frame the horizon, blended overlapping horizontal edges, resized, and added a light Gaussian blur. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  },
+  {
+    "file": "floor.png",
+    "prompt": "Square orthographic game material texture of a dark billiards lounge carpet photographed straight down. Original subtle small-scale upholstery repeat of simple tonal geometric diamonds and dots, in deep burgundy and charcoal. Precise regular repeat across both axes with matching borders and no surrounding frame. Tiny woven texture, even flat illumination, no perspective, no shading, no vignette, folds or objects. Dark and restrained contrast.\n\nOriginal artwork for a terminal 3D billiards game. No lettering, words, numbers, watermarks, signatures, logos, or marks of any brand. Do not copy any real brand or existing game's look.",
+    "tool": "built-in image generation",
+    "postprocess": "Cropped to an aligned pattern repeat, blended overlapping edges in both axes, resized, applied slight wrap-aware smoothing, and rounded channels to two-value steps to fit the size budget. Exported as non-interlaced 8-bit sRGB PNG with level 9 compression."
+  }
+]
