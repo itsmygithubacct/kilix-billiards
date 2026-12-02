@@ -45,7 +45,15 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   both show the same screens and the same picture.
 - The terminal renderer draws the 3D scene on several threads at an adaptive
   internal resolution and composites the interface at full resolution.
-- Breaks are stronger: full power now drives the cue ball at 8.5 m/s.
+- Breaks spread the rack. Physics profile v2 (`content/physics-v2.json`)
+  solves contacts that begin within 0.3 ms of each other together and has
+  slightly livelier balls, cushions and cloth. Over 200 test racks, about ten
+  balls reach a cushion and one is pocketed per break, with one to three on
+  about two breaks in three; under v1 it was five cushions and 0.15 balls.
+  Racks get tiny seeded imperfections so no two break alike, and breaks start
+  at full power (8.5 m/s).
+- Physics v1 stays installed: replays recorded with it still verify, and 0.2
+  match saves are migrated using it.
 - Preferences and saves moved to `preferences.kbst`, `statistics.kbst` and
   `game.kbsv`. Settings and a between-shots match from 0.2 are migrated
   automatically.

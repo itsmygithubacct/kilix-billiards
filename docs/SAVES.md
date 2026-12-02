@@ -28,6 +28,7 @@ When `preferences.kbst` does not exist yet, 0.3 reads its volumes, mute,
 aim-guide, contrast and motion settings from `settings.kbst`, which is left
 untouched. A hot-seat 8-ball match saved between shots in `match.kbms` is
 converted once into a resumable game, and the old record is then removed so
-it is not resumed twice. Match saves are bound to the content identities
+it is not resumed twice. It is decoded with the 0.2 physics (version 1) and
+then continues with the current physics. Match saves are bound to the content identities
 (physics, rules and table) that created them and are only migrated against
 the matching canonical content.

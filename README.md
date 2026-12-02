@@ -27,7 +27,8 @@ the Kitty graphics protocol.
   trick shots** with par and star ratings.
 - **Real physics**: a fixed 240 Hz simulation with continuous collision
   detection, cushions, pockets, rolling and sliding friction, follow, draw,
-  stun and side spin.
+  stun and side spin. A full-power break spreads the whole rack and usually
+  pockets a ball or more, and no two racks break alike.
 - **Aiming aids**: a ghost ball and predicted object-ball and cue-ball paths,
   trimmed down automatically against stronger opponents.
 - **Instant replay** of the last shot, a smooth follow camera, an overhead
