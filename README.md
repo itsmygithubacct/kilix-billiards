@@ -127,7 +127,7 @@ SHOOT button are clickable. Gamepads work too. The full list is in
 
 ## Kilix and the Kilix games
 
-Kilix is a GPU-accelerated terminal, and Kilix Billiards is one of the games
+[Kilix](https://github.com/itsmygithubacct/kilix) is a GPU-accelerated terminal, and Kilix Billiards is one of the games
 built for it on the shared [Kilix Game SDK](https://github.com/itsmygithubacct/kilix-game-sdk).
 The SDK provides the terminal and input layers, the software and OpenGL 3D
 renderers, audio mixing and crash-safe save storage. This repository holds
