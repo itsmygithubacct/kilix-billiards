@@ -1,8 +1,9 @@
-Kilix Billiards 0.2.0 portable artifact
+Kilix Billiards 0.3.0 portable artifact
 
 Runtime dependencies:
   - A POSIX-compatible operating system
-  - A C runtime, libm, and zlib
+  - A C runtime, libm, POSIX threads, and zlib
+  - Optional sound: one of pacat, pw-play, aplay, or sox play
   - A Kitty graphics protocol compatible terminal for interactive play
 
 This artifact is built with ENABLE_GPU=0. It does not link to Wayland, EGL,

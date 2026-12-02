@@ -1,6 +1,6 @@
 # Runtime content contract
 
-Kilix Billiards 0.2.0 loads three versioned content documents before opening a
+Kilix Billiards loads three versioned content documents before opening a
 platform window. `physics-v1.json` is a validated physics profile. The rules and
 table documents are different: `rules-8ball-v1.json` and
 `table-standard-v1.json` are immutable canonical v1 manifests.
