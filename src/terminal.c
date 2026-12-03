@@ -10,6 +10,7 @@
 #include "kb_shell.h"
 #include "kilix_game_runtime.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -290,6 +291,7 @@ int kb_terminal_run_session(const struct kb_session_options *options)
     kilix_game_host host;
     kilix_game_host_options ho;
     kilix_game_host_callbacks callbacks = {live_start, live_event, live_step, live_render, live_stop};
+    int rc;
     if (!options || !kb_shell_content_valid(options->content)) return 2;
     memset(&game, 0, sizeof game);
     game.options = *options;
@@ -303,7 +305,20 @@ int kb_terminal_run_session(const struct kb_session_options *options)
     ho.terminal.framebuffer.max_height = 2160;
     ho.terminal.mouse_tracking = KITTYIN_MOUSE_TRACKING_MOTION;
     ho.terminal.pixel_mouse = true;
-    return kilix_game_host_run(&host, &ho, &callbacks, &game);
+    /* A terminal that is still opening its tab can answer the graphics probe
+     * late: wait longer, then start once more, so a late reply still counts
+     * instead of ending the game before it starts. */
+    ho.terminal.framebuffer.probe_timeout_ms = 3000;
+    rc = kilix_game_host_run(&host, &ho, &callbacks, &game);
+    if (rc != EXIT_SUCCESS && host.terminal_errno == ENOTSUP && host.suspension_count == 0)
+        rc = kilix_game_host_run(&host, &ho, &callbacks, &game);
+    if (rc != EXIT_SUCCESS && host.terminal_errno != 0 && host.suspension_count == 0)
+        fprintf(stderr, "kilix-billiards: cannot start in this terminal: %s\n"
+                        "Run it in a Kitty-graphics terminal (Kilix, kitty), or use "
+                        "--renderer=gl in a Wayland session.\n",
+                host.terminal_errno == ENOTSUP ? "no Kitty graphics support"
+                                               : strerror(host.terminal_errno));
+    return rc;
 }
 
 int kb_terminal_run_content_notice(bool practice, const kb_runtime_content *content, kb_notice_code initial_notice)

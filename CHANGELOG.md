@@ -58,6 +58,15 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   `game.kbsv`. Settings and a between-shots match from 0.2 are migrated
   automatically.
 - Documentation rewritten for players; machine-specific release notes removed.
+- A build started from anywhere, including a launcher that changes into
+  `bin/`, finds the content beside its executable (the checkout root, or
+  `../share/kilix-billiards` of an install tree) before the compiled install
+  path. `KILIX_BILLIARDS_DATA_DIR` still overrides both.
+- The terminal waits longer for the graphics probe and probes once more, so a
+  terminal still opening its tab no longer ends the game at once. A terminal
+  without Kitty graphics now gets a message instead of a silent exit, a saved
+  GPU preference falls back to the terminal where no GPU window can open, and
+  an explicit `--renderer=gl` that cannot open one says why.
 
 ### Compatibility
 

@@ -100,7 +100,8 @@ choice in Settings applies when no flag is given.
 Environment variables:
 
 - `KILIX_BILLIARDS_DATA_DIR`: read game content from this directory instead of
-  the installed location.
+  the one found beside the executable (a checkout's root, or
+  `../share/kilix-billiards` of an install tree) or the installed location.
 - `XDG_DATA_HOME`: where saves and statistics go (see
   [docs/SAVES.md](docs/SAVES.md)).
 - `KILIX_BILLIARDS_THREADS`: number of threads for the terminal renderer

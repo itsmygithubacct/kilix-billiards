@@ -274,7 +274,15 @@ static int run_interactive(const kb_options*options){
     else if(options->match)so.launch=KB_LAUNCH_MATCH;
     else so.launch=KB_LAUNCH_TITLE;
     backend=preferred_backend(options);
-    if(backend==KB_BACKEND_OPENGL)return kb_gpu_run_session(&so);
+    if(backend==KB_BACKEND_OPENGL&&options->backend_explicit){
+        int result=kb_gpu_run_session(&so);
+        if(result==2)fputs("kilix-billiards: the native GPU window is unavailable here (it needs a Wayland "
+                           "session with EGL and OpenGL 3.3); run it in Kilix or kitty with --renderer=scalar\n",stderr);
+        return result;
+    }
+    /* A saved GPU preference is a wish, not a requirement: where no GPU window
+     * can open it falls back to the terminal like --renderer=auto does. */
+    if(backend==KB_BACKEND_OPENGL)backend=KB_BACKEND_AUTO;
     if(backend==KB_BACKEND_AUTO&&kb_gpu_available()){
         int result=kb_gpu_run_session(&so);
         if(result!=2)return result;
