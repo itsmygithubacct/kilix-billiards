@@ -2,6 +2,7 @@
 
 #include "kb_table.h"
 
+#include "kb_detmath.h"
 #include <math.h>
 #include <string.h>
 
@@ -146,8 +147,8 @@ static void settle_rack(kb_physics_world *w, uint64_t seed, uint8_t apex)
         if (!w->balls[i].active || i == apex) continue;
         double angle = (double)(mix64(&rng) >> 11) * (6.283185307179586 / 9007199254740992.0);
         double distance = (double)(mix64(&rng) >> 11) * (reach / 9007199254740992.0);
-        w->balls[i].position.x += distance * cos(angle);
-        w->balls[i].position.y += distance * sin(angle);
+        w->balls[i].position.x += distance * kb_det_cos(angle);
+        w->balls[i].position.y += distance * kb_det_sin(angle);
     }
 }
 
@@ -159,7 +160,7 @@ static void orient_numbers(kb_physics_world *w, uint64_t *rng)
         if (!w->balls[i].active) continue;
         double yaw = (double)(mix64(rng) % 6284u) / 1000.0;
         double tilt = -1.5707963 + ((double)(mix64(rng) % 1000u) / 1000.0 - 0.5) * 0.7;
-        double cz = cos(yaw * 0.5), sz = sin(yaw * 0.5), cy = cos(tilt * 0.5), sy = sin(tilt * 0.5);
+        double cz = kb_det_cos(yaw * 0.5), sz = kb_det_sin(yaw * 0.5), cy = kb_det_cos(tilt * 0.5), sy = kb_det_sin(tilt * 0.5);
         /* q = qz(yaw) * qy(tilt) */
         w->balls[i].orientation = (kb_quat){-sz * sy, cz * sy, sz * cy, cz * cy};
     }
@@ -427,7 +428,7 @@ bool kb_pool_find_placement(const kb_physics_world *w, bool kitchen, double x, d
         int n = ring == 0 ? 1 : ring * 8;
         for (int k = 0; k < n; ++k) {
             double a = 2.0 * 3.14159265358979323846 * (double)k / (double)n;
-            double px = x + cos(a) * step * ring, py = y + sin(a) * step * ring;
+            double px = x + kb_det_cos(a) * step * ring, py = y + kb_det_sin(a) * step * ring;
             if (kb_pool_cue_placement_valid(w, kitchen, px, py)) {
                 *ox = px;
                 *oy = py;

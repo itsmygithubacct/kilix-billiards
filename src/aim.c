@@ -2,6 +2,7 @@
 
 #include "kb_table.h"
 
+#include "kb_detmath.h"
 #include <math.h>
 #include <string.h>
 
@@ -84,8 +85,8 @@ bool kb_aim_predict(const kb_physics_world *w, double angle, double follow, kb_a
     out->cue_pocket = -1;
     out->start[0] = cue->position.x;
     out->start[1] = cue->position.y;
-    out->dir[0] = cos(angle);
-    out->dir[1] = sin(angle);
+    out->dir[0] = kb_det_cos(angle);
+    out->dir[1] = kb_det_sin(angle);
     double normal[2];
     double rail = kb_aim_rail_distance(&w->profile, out->start, out->dir, normal);
     uint8_t ball = 0;
@@ -175,9 +176,9 @@ static bool strike(kb_physics_world *w, double angle, double power, double tip_x
     }
     if (elevation < 0) elevation = 0;
     if (elevation > 1) elevation = 1;
-    double speed = power * max_speed * cos(elevation * 0.35);
+    double speed = power * max_speed * kb_det_cos(elevation * 0.35);
     double r = w->profile.ball_radius;
-    double c = cos(angle), s = sin(angle);
+    double c = kb_det_cos(angle), s = kb_det_sin(angle);
     /* A tip offset of h (as a share of the half radius) gives spin
      * 5*v*h/(2*r^2); a centre hit starts as a pure slide. */
     double roll = 1.25 * tip_y * speed / r;

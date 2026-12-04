@@ -2,6 +2,7 @@
 #include "kb_table.h"
 
 #include <float.h>
+#include "kb_detmath.h"
 #include <math.h>
 #include <string.h>
 
@@ -281,7 +282,7 @@ static double resolve_wall(kb_physics_world*w,contact*c){kb_ball*b=&w->balls[c->
     }else{kb_table_jaw jaw;
       if(kb_table_cushion_jaw((uint8_t)(c->b-KB_CUSHION_SEGMENT_COUNT),w->profile.table_half_width,
          w->profile.table_half_length,w->profile.pocket_radius,&jaw)){
-        double dx=b->position.x-jaw.x,dy=b->position.y-jaw.y,d=hypot(dx,dy);
+        double dx=b->position.x-jaw.x,dy=b->position.y-jaw.y,d=kb_det_hypot(dx,dy);
         if(d<w->profile.ball_radius&&d>DBL_MIN){b->position.x=jaw.x+dx*w->profile.ball_radius/d;b->position.y=jaw.y+dy*w->profile.ball_radius/d;}
       }
     }
@@ -312,7 +313,7 @@ static void cloth(kb_physics_world*w,double dt) {
         kb_vec3 d=mul(slip,-1.0/(1.0+p->ball_mass*p->ball_radius*p->ball_radius/inertia));
         b->linear_velocity=add(b->linear_velocity,d);
         b->angular_velocity=add(b->angular_velocity,mul(cross(r,mul(d,p->ball_mass)),1/inertia));
-        double v=hypot(b->linear_velocity.x,b->linear_velocity.y),dv=p->rolling_friction*p->gravity*dt;
+        double v=kb_det_hypot(b->linear_velocity.x,b->linear_velocity.y),dv=p->rolling_friction*p->gravity*dt;
         if(v<=dv)b->linear_velocity.x=b->linear_velocity.y=0;else{double q=(v-dv)/v;b->linear_velocity.x*=q;b->linear_velocity.y*=q;}
         b->angular_velocity.x=-b->linear_velocity.y/p->ball_radius;b->angular_velocity.y=b->linear_velocity.x/p->ball_radius;}
       double wz=fabs(b->angular_velocity.z),dw=p->spinning_friction*p->gravity*dt/p->ball_radius;
@@ -320,7 +321,7 @@ static void cloth(kb_physics_world*w,double dt) {
       double om=len(b->angular_velocity),half=.5*dt;if(om>0){kb_quat q=b->orientation;
         kb_quat d={half*(b->angular_velocity.x*q.w+b->angular_velocity.y*q.z-b->angular_velocity.z*q.y),half*(-b->angular_velocity.x*q.z+b->angular_velocity.y*q.w+b->angular_velocity.z*q.x),half*(b->angular_velocity.x*q.y-b->angular_velocity.y*q.x+b->angular_velocity.z*q.w),half*(-b->angular_velocity.x*q.x-b->angular_velocity.y*q.y-b->angular_velocity.z*q.z)};
         q.x+=d.x;q.y+=d.y;q.z+=d.z;q.w+=d.w;double ql=sqrt(q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w);if(ql>0)b->orientation=(kb_quat){q.x/ql,q.y/ql,q.z/ql,q.w/ql};}
-      if(hypot(b->linear_velocity.x,b->linear_velocity.y)<p->sleep_linear_speed&&len(b->angular_velocity)<p->sleep_angular_speed){if(b->sleep_ticks<UINT16_MAX)++b->sleep_ticks;if(b->sleep_ticks>=p->sleep_ticks){b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};}}
+      if(kb_det_hypot(b->linear_velocity.x,b->linear_velocity.y)<p->sleep_linear_speed&&len(b->angular_velocity)<p->sleep_angular_speed){if(b->sleep_ticks<UINT16_MAX)++b->sleep_ticks;if(b->sleep_ticks>=p->sleep_ticks){b->linear_velocity=(kb_vec3){0};b->angular_velocity=(kb_vec3){0};}}
       else b->sleep_ticks=0;
     }
 }

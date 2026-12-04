@@ -25,7 +25,9 @@ override CPPFLAGS += -Iinclude $(KILIX_GAME_KIT_CPPFLAGS) $(KILIX_RENDER_3D_CPPF
 override LDLIBS += $(KILIX_GAME_KIT_LDLIBS) $(KILIX_RENDER_3D_LDLIBS)
 override LDLIBS += $(KILIX_ASSETS_LDLIBS)
 WARNINGS = -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2
-override CFLAGS += -std=c11 $(WARNINGS) -MMD -MP
+# No fused multiply-add: the simulation must give the same bits on every
+# compiler and CPU (GCC already implies this with -std=c11; Clang does not).
+override CFLAGS += -std=c11 -ffp-contract=off $(WARNINGS) -MMD -MP
 
 BUILD_DIR = build
 BIN_DIR = bin
@@ -64,7 +66,7 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_assets test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
+TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_assets test_audio_runtime test_camera test_cli test_content test_controller test_detmath test_game test_input_adapter test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance test_break
 TEST_RULES_NAMES = test_rules test_scenarios test_pool test_session

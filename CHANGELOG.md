@@ -69,7 +69,6 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   an explicit `--renderer=gl` that cannot open one says why.
 - Built on Kilix Game SDK v0.7.0 (d86342a), which includes the terminal
   session that restores keyboard and mouse modes cleanly on quit.
-
 - All sound redone, still original procedural synthesis: cue strikes follow
   the shot's power, ball clicks and cushion thuds follow the impact on a
   logarithmic loudness curve with slight pitch variation, pockets play the
@@ -99,6 +98,12 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   at start when cue files are missing; merging more sounds than a frame holds
   no longer counts. With no sound sink the game says "AUDIO UNAVAILABLE" once
   and plays silently.
+- Simulations are bit-identical across C libraries. The physics, rack and
+  shot code used the C library's `sin`, `cos` and `hypot`, whose last bit
+  differs between glibc versions, so the reviewed scenario hashes failed in CI
+  on a newer Ubuntu. They now use `include/kb_detmath.h` (IEEE add and
+  multiply only) and the build disables fused multiply-add. Outcomes and
+  final ball positions are unchanged; six scenario hashes were re-pinned.
 
 ### Compatibility
 

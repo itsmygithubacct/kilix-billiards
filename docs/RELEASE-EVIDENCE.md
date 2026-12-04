@@ -66,8 +66,12 @@ every tick it rejects non-finite or out-of-bounds state, overlap beyond the
 documented solver tolerance, kinetic-energy increase, solver exhaustion, and
 failure to sleep within the shot bound. The reviewed final campaign result is
 `property commands=10000 hash=2be5e550c9883237 status=ok` with physics v1 (0.2)
-and `property commands=10000 hash=f3fd06c270f5a00c status=ok` with physics v2
-(0.3), whose wider simultaneity window solves several contacts together.
+and `property commands=10000 hash=7db48dc656db7178 status=ok` with physics v2
+(0.3), whose wider simultaneity window solves several contacts together. (The
+v2 value was `f3fd06c270f5a00c` before the physics switched from the C
+library's `sin`, `cos` and `hypot` to the platform-independent versions in
+`include/kb_detmath.h`; C libraries differ in the last bit, which made CI's
+newer glibc disagree with the reviewed scenario hashes.)
 
 `tests/test_fuzz_smoke.c` runs bounded deterministic mutation and truncation
 corpora through replay/save codecs, the physics profile parser, both canonical
@@ -76,7 +80,7 @@ transactional CLI parsing. `tests/test_scenarios.c` loads 19 versioned,
 human-readable fixtures that pin physics identity, command, journal/resolution
 semantics, qualitative outcomes, and reviewed final authority hashes.
 
-`make check-audio` regenerates every 48 kHz PCM16 cue and compares its bytes
+`make check-audio` regenerates every 44.1 kHz PCM16 cue and compares its bytes
 with the shipped assets. The semantic bank preserves the original cue IDs and
 adds UI-back plus distinct title and match music at the enum tail. Both runtime
 backends use the same open/close cue selector, music-scene table, bus routing,
