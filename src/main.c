@@ -22,7 +22,7 @@ static void usage(FILE *stream) {
           "  --screenshot OUT.png SCENE [W H] [--renderer=gl|scalar]\n"
           "                            render a game screen to a PNG\n"
           "  --rules-test | --selftest SEED SHOTS | --asset-check\n"
-          "  --render-test OUTPUT_DIR SCENE_ID --renderer=scalar\n"
+          "  --render-test OUTPUT_DIR SCENE_ID --renderer=scalar|gl\n"
           "  --physics-profile PATH\n"
           "  --simulate-shot FIXTURE AIM,POWER,TIP_X,TIP_Y,ELEVATION\n"
           "  --verify-replay PATH\n"

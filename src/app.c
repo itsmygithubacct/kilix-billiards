@@ -4,7 +4,6 @@
 #include "kb_audio_runtime.h"
 #include "kb_match.h"
 #include "kb_physics.h"
-#include "kb_render.h"
 #include "kb_profile.h"
 #include "kb_content.h"
 #include "kb_paths.h"
@@ -140,61 +139,6 @@ static int run_selftest(uint64_t seed,uint32_t shots) {
     return 0;
 }
 
-static bool render_scene(const char *id,kb_physics_world *world,kb_match *match,kb_render_state *state,
-                         kb_ui_hud_model *hud) {
-    bool ball_in_hand=false,paused=false;
-    if(strcmp(id,"aim")==0) {}
-    else if(strcmp(id,"transform")==0) state->camera=KB_RENDER_CAMERA_OVERHEAD;
-    else if(strcmp(id,"clipping")==0) {state->aim_turns=.98;state->power=1;state->called_pocket=1;}
-    else if(strcmp(id,"depth")==0) {state->camera=KB_RENDER_CAMERA_OVERHEAD;state->show_aim_guide=false;}
-    else if(strcmp(id,"uv")==0||strcmp(id,"ball-orientation-livery")==0) {
-        kb_physics_profile profile=world->profile;for(unsigned i=0;i<KB_MAX_BALLS;++i)world->balls[i].active=false;
-        kb_physics_ball_set(world,1,(kb_vec3){-.22,0,profile.ball_radius});
-        kb_physics_ball_set(world,8,(kb_vec3){0,0,profile.ball_radius});
-        kb_physics_ball_set(world,9,(kb_vec3){.22,0,profile.ball_radius});
-        if(strcmp(id,"ball-orientation-livery")==0){world->balls[1].orientation=(kb_quat){.24,.31,.11,.91};world->balls[8].orientation=(kb_quat){-.18,.42,.09,.88};world->balls[9].orientation=(kb_quat){.35,-.16,.21,.90};}
-        state->show_aim_guide=false;
-    }
-    else if(strcmp(id,"lighting-material")==0) state->show_controls=false;
-    else if(strcmp(id,"shadow")==0) {for(unsigned i=1;i<KB_MAX_BALLS;++i)world->balls[i].active=false;state->show_aim_guide=false;}
-    else if(strcmp(id,"ui")==0) state->help=true;
-    else if(strcmp(id,"overhead")==0) state->camera=KB_RENDER_CAMERA_OVERHEAD;
-    else if(strcmp(id,"ball-in-hand")==0) {
-        match->phase=KB_PHASE_BALL_IN_HAND;ball_in_hand=true;state->placing_cue=true;
-    } else if(strcmp(id,"foul")==0) {
-        match->last_resolution.foul=KB_FOUL_SCRATCH;ball_in_hand=true;
-    } else if(strcmp(id,"pause")==0) {
-        match->phase=KB_PHASE_PAUSED;paused=true;state->paused=true;
-    } else if(strcmp(id,"game-over")==0) {
-        match->phase=KB_PHASE_GAME_OVER;match->last_resolution.winner=0;
-    } else if(strcmp(id,"help")==0) state->help=true;
-    else return false;
-    if(!kb_ui_hud_from_match(hud,match,false,state->power,state->spin_x,
-                             state->spin_y,state->elevation,state->called_pocket,
-                             ball_in_hand,paused)) return false;
-    state->hud=hud;return true;
-}
-
-static int render_test(const char *directory,const char *scene_id) {
-    kb_physics_world world;kb_match match;kb_render_state state={0};
-    kb_ui_hud_model hud;struct stat info;char path[4096];int length;
-    if(!directory||!scene_id||stat(directory,&info)!=0||!S_ISDIR(info.st_mode)) {
-        fputs("render-test: OUTPUT_DIR must be an existing directory\n",stderr);return 2;
-    }
-    length=snprintf(path,sizeof path,"%s/%s.ppm",directory,scene_id);
-    state.power=.55;state.spin_x=.2;state.spin_y=-.1;state.elevation=.15;
-    state.called_pocket=5;state.show_aim_guide=true;state.camera=KB_RENDER_CAMERA_AIM;
-    state.match=&match;
-    if(length<0||(size_t)length>=sizeof path||strchr(scene_id,'/')||strchr(scene_id,'\\')||
-       !kb_game_begin(&world,&match,UINT64_C(1337))||
-       !render_scene(scene_id,&world,&match,&state,&hud)||
-       !kb_render_table_state_ppm(&world,&state,path,640,400)) {
-        fputs("render-test: invalid scene or output path\n",stderr);return 2;
-    }
-    printf("wrote %s scene=%s hash=%016" PRIx64 "\n",path,scene_id,kb_physics_hash(&world));
-    return 0;
-}
-
 static kb_journal_event rules_event(uint8_t kind,uint8_t a,uint8_t b,uint32_t tick)
 {return (kb_journal_event){tick,0,kind,a,b};}
 
@@ -298,7 +242,8 @@ int kb_app_run(const kb_options *options) {
     if(options==NULL) return 2;
     switch(options->mode) {
     case KB_RUN_SELFTEST: return run_selftest(options->seed,options->shots);
-    case KB_RUN_RENDER_TEST:return render_test(options->output_path,options->scene_id);
+    case KB_RUN_RENDER_TEST:{kb_runtime_content content;struct stat info;if(!options->output_path||stat(options->output_path,&info)!=0||!S_ISDIR(info.st_mode)){fputs("render-test: OUTPUT_DIR must be an existing directory\n",stderr);return 2;}if(!runtime_content(&content))return 1;
+        return kb_render_test_run(options->output_path,options->scene_id,options->backend==KB_BACKEND_OPENGL,&content);}
     case KB_RUN_RULES_TEST: return rules_test();
     case KB_RUN_PROFILE_CHECK:return profile_check(options->input_path);
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);

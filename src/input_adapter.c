@@ -148,3 +148,17 @@ uint32_t kb_input_action_key(kb_action action) {
     }
     return 0u;
 }
+
+bool kb_input_local_coordinates(int raw_x, int raw_y, int origin_x, int origin_y, unsigned width,
+                                unsigned height, double *x, double *y)
+{
+    if (!x || !y || !width || !height) return false;
+    int px = raw_x - origin_x, py = raw_y - origin_y;
+    if (px < 0) px = 0;
+    else if (px >= (int)width) px = (int)width - 1;
+    if (py < 0) py = 0;
+    else if (py >= (int)height) py = (int)height - 1;
+    *x = px;
+    *y = py;
+    return true;
+}

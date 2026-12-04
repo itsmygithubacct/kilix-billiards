@@ -6,35 +6,29 @@ must not be represented as hardware qualification.
 
 ## Automated evidence
 
-`tests/test_gpu_render.c` creates a real EGL/OpenGL 3.3 context (Mesa surfaceless
-when available), compiles the production GL shaders, and calls the same
-`kb_gpu_scene` implementation used by the Wayland runtime. It reads the actual
-table/balls/cue/HUD color and depth back, checks semantic evidence at 64x64,
-127x73, and 257x193, proves rendering leaves authority unchanged, and exercises
-frame-state and context-loss errors.
+`tests/test_scene.c` renders the shared 3D scene (the one both the terminal
+and the native window draw) through the software backend and, when a Mesa
+surfaceless EGL/OpenGL 3.3 context can be made, through the GL backend. It
+checks the overlay compositing, cloth color, world-to-pixel projection and its
+inverse, and bounds the mean per-channel difference between the two images.
 
-The production-scene test also renders 1,000 changing-power frames with
-readback disabled. HUD and settings pixels use scene-owned staging buffers; the
-test requires zero allocation/create/destroy deltas and exactly 1,000 bounded
-texture updates. It also creates two scenes with independent copied cameras and
-proves that mutating one cannot change the other's result. The consolidated
-release matrix for the candidate ending at `3a4f5b6` recorded Mesa submit p95
-of 0.397748 ms at 257x193. This is useful CPU
-submission evidence, not release-GPU frame-pacing qualification.
-
-`tests/test_render.c` renders the production scalar billiards scene at 320x200
-and 640x360. It verifies resize bounds, guarded output buffers, distinct table,
-ball, pocket, modal, and pointer landmarks, and proves presentation leaves the
-physics and match authority hashes unchanged.
+`--render-test OUTPUT_DIR SCENE --renderer=scalar|gl` renders fixed cameras on
+the seed-1337 rack through the same scene, one per renderer feature: `aim`,
+`transform` (overhead), `clipping` (eye at the rail, so the near plane cuts
+geometry), `depth` (low across the rack), `uv` and `ball-orientation-livery`
+(three balls close up), `lighting-material`, `shadow` and `ui` (the game HUD
+composited over the scene). `make contact-sheet` renders them all in software,
+compares their SHA-256 with the reviewed `tests/scalar-goldens.sha256`, and
+renders `aim` through headless GL. `tests/test_performance.c` times
+single-threaded software frames of that scene at 320x200.
 
 `tests/test_gpu_platform.c` strictly checks configure dimension retention and
 clamping, ordered keyboard and pointer payload delivery, bounded queue overflow,
 and recovery. It also verifies the absolute 60 Hz deadline pacer, late-frame
 skip without drift, clock reversal and saturation, explicit vsync/deadline
 fallback selection, and a fake-clock suspension campaign with no authority
-catch-up. `tests/test_pointer.c` checks coordinate conversion at the pane
-origin and edges, table picking, left-drag aim, right-drag orbit, wheel zoom,
-and focus-loss button release.
+catch-up. `tests/test_input_adapter.c` checks terminal pointer coordinate
+conversion at the pane origin and edges.
 
 `tests/test_wayland_lifecycle.c` is an environment-sensitive native smoke test.
 When the GPU build runs with `WAYLAND_DISPLAY` set, absence or failure is fatal:
@@ -50,7 +44,10 @@ the implementation budgets on the machine executing the optimized test build:
 - ordinary physics tick p95 below 1 ms;
 - maximum tick during a deterministic full-rack break below 4 ms;
 - no solver exhaustion during that break;
-- scalar 320x200 frame p95 below 33.333334 ms;
+- single-threaded software frame of the production scene at 320x200 below
+  100 ms p95 (about 50 ms measured on a loaded 12-core developer machine; the
+  0.2 flat renderer this replaced was held to 33 ms, but the game no longer
+  draws it, and the terminal splits frames over up to 8 bands);
 - render measurement does not change the authority hash.
 
 Retain the complete test log with the candidate revision, compiler flags, CPU,
@@ -121,8 +118,10 @@ including production Mesa rendering and self-tests, passed with it.
 `make contact-sheet` produces a byte-exact scalar matrix at 640x400 for the
 named `aim`, `transform`, `clipping`, `depth`, `uv`, `lighting-material`,
 `ball-orientation-livery`, `shadow`, and `ui` scenes. These scenes use the
-production renderer and the same seed-1337 match/physics descriptions as the
-game; the matrix does not contain a second test renderer. The target verifies
+shared scene the game draws and the seed-1337 rack under the current physics
+profile; the matrix does not contain a second test renderer. The software
+frames are rendered as one band, because the rasterizer's pixels differ
+slightly with the band split. The target verifies
 `SCALAR-SHA256SUMS` against `tests/scalar-goldens.sha256` and also emits the
 production `gl/aim.ppm` evidence and `GL-SHA256SUMS` through a real surfaceless
 EGL/OpenGL context.
@@ -196,11 +195,11 @@ the host CPU.
 
 ## Paired scalar/GL named-scene qualification
 
-The release contact-sheet target now renders the named `aim` scene through
-both production backends at 640x400 from the same seed-1337 rack, aim state,
-HUD state, and authority identity `212313c9bd5b97eb`. The scalar artifact is
-byte-pinned in `tests/scalar-goldens.sha256`; the GL artifact and its digest are
-generated in the same target invocation. Both artifacts were visually reviewed
-on the candidate derived from game revision `c9041a4`: the table, rack, cue,
-aim line, called-pocket marker, and HUD are present and semantically aligned.
+The contact-sheet target renders the named `aim` scene through both
+production backends at 640x400 from the same seed-1337 rack and view. The
+scalar artifact is byte-pinned in `tests/scalar-goldens.sha256`; the GL
+artifact and its digest are generated in the same target invocation. When the
+contact sheet moved to the shared scene for 0.3.0, all nine scalar images and
+the GL `aim` image were reviewed: table, rack, cue, aim line and ghost ball,
+called-pocket marker, ball liveries, shadows and HUD are present and aligned.
 Backend-specific rasterization is expected, so pixel identity is not required.

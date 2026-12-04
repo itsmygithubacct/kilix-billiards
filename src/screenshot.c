@@ -3,11 +3,13 @@
  * API, then renders one frame with the software or the OpenGL renderer. */
 #include "kb_screenshot.h"
 
+#include "kb_game.h"
 #include "kb_gfx.h"
 #include "kb_png.h"
 #include "kb_scene.h"
 #include "kb_session.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -189,14 +191,30 @@ static void gl_close(headless_gl *g)
 }
 #endif
 
-int kb_screenshot_run(const char *path, const char *scene_id, unsigned w, unsigned h, bool gl,
-                      const kb_runtime_content *content)
+/* What one frame shows: a scripted session, or a fixed render-test view. */
+typedef struct frame_source {
+    kb_session *session;
+    const kb_scene_view *view;
+} frame_source;
+
+static bool write_ppm(const char *path, const uint32_t *px, unsigned w, unsigned h)
 {
-    kb_session *s = script(content, scene_id);
-    if (!s) {
-        fprintf(stderr, "screenshot: unknown scene '%s' (scenes: %s)\n", scene_id, kb_screenshot_scene_names());
-        return 2;
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    bool ok = fprintf(f, "P6\n%u %u\n255\n", w, h) > 0;
+    for (size_t i = 0; ok && i < (size_t)w * h; ++i) {
+        unsigned char c[3] = {(unsigned char)(px[i] & 255u), (unsigned char)((px[i] >> 8u) & 255u),
+                              (unsigned char)((px[i] >> 16u) & 255u)};
+        ok = fwrite(c, 1, 3, f) == 3;
     }
+    return fclose(f) == 0 && ok;
+}
+
+/* Renders one frame with the software or headless OpenGL renderer and writes
+ * it as PNG or binary PPM.  Prints a summary line on success. */
+static int render_frame(const char *tag, const char *path, bool ppm, const char *scene_id, unsigned w, unsigned h,
+                        bool gl, const kb_runtime_content *content, const frame_source *src)
+{
     int status = 1;
     uint32_t *color = calloc((size_t)w * h, sizeof *color), *out = NULL;
     float *depth = malloc((size_t)w * h * sizeof *depth);
@@ -210,13 +228,13 @@ int kb_screenshot_run(const char *path, const char *scene_id, unsigned w, unsign
     if (gl) {
 #if defined(KB_HAVE_GPU) && KB_HAVE_GPU
         if (!gl_open(&hgl, w, h)) {
-            fputs("screenshot: no headless OpenGL context\n", stderr);
+            fprintf(stderr, "%s: no headless OpenGL context\n", tag);
             status = 2;
             goto done;
         }
         gfx = kb_gfx_create_gl(w, h, true);
 #else
-        fputs("screenshot: built without OpenGL\n", stderr);
+        fprintf(stderr, "%s: built without OpenGL\n", tag);
         status = 2;
         goto done;
 #endif
@@ -224,15 +242,19 @@ int kb_screenshot_run(const char *path, const char *scene_id, unsigned w, unsign
         gfx = kb_gfx_create_soft(w, h);
     }
     if (!gfx || !(scene = kb_scene_create(gfx, &content->physics))) {
-        fprintf(stderr, "screenshot: renderer init failed%s%s\n", scene || !gfx ? "" : ": ",
-                gfx && !scene ? "scene" : "");
+        fprintf(stderr, "%s: renderer init failed%s\n", tag, gfx && !scene ? ": scene" : "");
         goto done;
     }
     kb_scene_view view;
-    kb_session_frame(s, w, h, &view, &overlay);
+    if (src->session) {
+        kb_session_frame(src->session, w, h, &view, &overlay);
+    } else {
+        view = *src->view;
+        kb_canvas_clear(&overlay, 0);
+    }
     kr3d_frame_result r = {.struct_size = sizeof r};
     if (!kb_scene_render(scene, &view, w, h, gl ? NULL : color, gl ? NULL : depth, &overlay, &r)) {
-        fprintf(stderr, "screenshot: render failed: %s\n", kb_scene_error(scene));
+        fprintf(stderr, "%s: render failed: %s\n", tag, kb_scene_error(scene));
         goto done;
     }
     out = color;
@@ -241,11 +263,11 @@ int kb_screenshot_run(const char *path, const char *scene_id, unsigned w, unsign
         for (unsigned y = 0; y < h; ++y)
             memcpy(&color[(size_t)y * w], &r.color[(size_t)y * r.width], w * sizeof(uint32_t));
     }
-    if (!kb_png_write_rgb(path, out, w, h)) {
-        fprintf(stderr, "screenshot: cannot write %s\n", path);
+    if (!(ppm ? write_ppm(path, out, w, h) : kb_png_write_rgb(path, out, w, h))) {
+        fprintf(stderr, "%s: cannot write %s\n", tag, path);
         goto done;
     }
-    printf("screenshot scene=%s size=%ux%u renderer=%s art=%d path=%s\n", scene_id, w, h, gl ? "gl" : "scalar",
+    printf("%s scene=%s size=%ux%u renderer=%s art=%d path=%s\n", tag, scene_id, w, h, gl ? "gl" : "scalar",
            kb_scene_art_loaded(scene), path);
     status = 0;
 done:
@@ -257,6 +279,143 @@ done:
     kb_canvas_free(&overlay);
     free(color);
     free(depth);
+    return status;
+}
+
+int kb_screenshot_run(const char *path, const char *scene_id, unsigned w, unsigned h, bool gl,
+                      const kb_runtime_content *content)
+{
+    kb_session *s = script(content, scene_id);
+    if (!s) {
+        fprintf(stderr, "screenshot: unknown scene '%s' (scenes: %s)\n", scene_id, kb_screenshot_scene_names());
+        return 2;
+    }
+    frame_source src = {s, NULL};
+    int status = render_frame("screenshot", path, false, scene_id, w, h, gl, content, &src);
+    kb_session_destroy(s);
+    return status;
+}
+
+/* Render-test scenes: fixed cameras on the seed-1337 rack, each aimed at one
+ * renderer feature, independent of session timing.  `make contact-sheet`
+ * renders them and compares the software frames with reviewed hashes. */
+const char *kb_render_test_scene_names(void)
+{
+    return "aim transform clipping depth uv lighting-material ball-orientation-livery shadow ui";
+}
+
+static void aim_view(kb_scene_view *v, const kb_physics_world *w, bool decals)
+{
+    const kb_ball *cue = &w->balls[0];
+    const double r = w->profile.ball_radius;
+    double ax = 0.0, ay = 0.0;
+    for (uint8_t i = 1; i < KB_MAX_BALLS; ++i)
+        if (w->balls[i].active && (ay == 0.0 || w->balls[i].position.y < ay)) {
+            ax = w->balls[i].position.x;
+            ay = w->balls[i].position.y;
+        }
+    double dx = ax - cue->position.x, dy = ay - cue->position.y, len = sqrt(dx * dx + dy * dy);
+    if (len < 1e-9) { dx = 0.0; dy = 1.0; len = 1.0; }
+    dx /= len;
+    dy /= len;
+    v->eye[0] = cue->position.x - dx * 0.95;
+    v->eye[1] = cue->position.y - dy * 0.95;
+    v->eye[2] = 0.48;
+    v->target[0] = cue->position.x + dx * 0.9;
+    v->target[1] = cue->position.y + dy * 0.9;
+    v->target[2] = 0.0;
+    v->show_cue = true;
+    v->cue_angle = atan2(dy, dx);
+    v->cue_elevation = 0.08;
+    v->cue_pull = 0.06;
+    v->cue_tip_x = 0.2;
+    v->cue_tip_y = -0.1;
+    if (!decals) return;
+    double gx = ax - dx * 2.0 * r, gy = ay - dy * 2.0 * r;
+    kb_scene_add_line(v, (float)cue->position.x, (float)cue->position.y, (float)gx, (float)gy, 0.004f,
+                      KB_SCENE_WHITE, true);
+    kb_scene_add_line(v, (float)ax, (float)ay, (float)(ax + dx * 0.5), (float)(ay + dy * 0.5), 0.004f,
+                      KB_SCENE_GOLD, false);
+    v->ghost_ball = true;
+    v->ghost_x = gx;
+    v->ghost_y = gy;
+    v->highlight_pocket = 5;
+}
+
+static bool render_test_view(const char *id, kb_physics_world *w, kb_scene_view *v)
+{
+    *v = kb_scene_view_default(w);
+    v->time = 0.0f;
+    if (!strcmp(id, "aim") || !strcmp(id, "ui")) {
+        aim_view(v, w, true);
+    } else if (!strcmp(id, "transform")) {
+        aim_view(v, w, true);
+        v->show_cue = false;
+        v->eye[0] = 0.0; v->eye[1] = 0.0; v->eye[2] = 3.4;
+        v->target[0] = 0.0; v->target[1] = 0.0; v->target[2] = 0.0;
+        v->up[0] = -1.0; v->up[1] = 0.0; v->up[2] = 0.0;
+    } else if (!strcmp(id, "clipping")) {
+        /* Eye at the rail: the near plane cuts the cushion, the cue and a ball. */
+        aim_view(v, w, true);
+        v->cue_pull = 0.25;
+        v->eye[0] = 0.52; v->eye[1] = -1.05; v->eye[2] = 0.09;
+        v->target[0] = -0.1; v->target[1] = 0.6; v->target[2] = 0.02;
+    } else if (!strcmp(id, "depth")) {
+        /* Low along the table from behind the rack: balls hide each other. */
+        v->eye[0] = 0.08; v->eye[1] = 1.85; v->eye[2] = 0.16;
+        v->target[0] = 0.0; v->target[1] = 0.0; v->target[2] = 0.03;
+    } else if (!strcmp(id, "uv") || !strcmp(id, "ball-orientation-livery")) {
+        for (uint8_t i = 0; i < KB_MAX_BALLS; ++i) w->balls[i].active = false;
+        kb_physics_ball_set(w, 1, (kb_vec3){-0.13, 0, 0});
+        kb_physics_ball_set(w, 8, (kb_vec3){0, 0, 0});
+        kb_physics_ball_set(w, 9, (kb_vec3){0.13, 0, 0});
+        if (!strcmp(id, "ball-orientation-livery")) {
+            w->balls[1].orientation = (kb_quat){0.24, 0.31, 0.11, 0.91};
+            w->balls[8].orientation = (kb_quat){-0.18, 0.42, 0.09, 0.88};
+            w->balls[9].orientation = (kb_quat){0.35, -0.16, 0.21, 0.90};
+        }
+        v->show_room = false;
+        v->eye[0] = 0.0; v->eye[1] = -0.36; v->eye[2] = 0.13;
+        v->target[0] = 0.0; v->target[1] = 0.0; v->target[2] = 0.026;
+    } else if (!strcmp(id, "lighting-material")) {
+        aim_view(v, w, false);
+    } else if (!strcmp(id, "shadow")) {
+        for (uint8_t i = 1; i < KB_MAX_BALLS; ++i) w->balls[i].active = false;
+        const kb_vec3 c = w->balls[0].position;
+        v->eye[0] = c.x + 0.32; v->eye[1] = c.y - 0.42; v->eye[2] = 0.3;
+        v->target[0] = c.x; v->target[1] = c.y; v->target[2] = 0.0;
+    } else {
+        return false;
+    }
+    return true;
+}
+
+int kb_render_test_run(const char *directory, const char *scene_id, bool gl, const kb_runtime_content *content)
+{
+    static kb_physics_world world;
+    static kb_match match;
+    char path[4096];
+    kb_scene_view view;
+    if (!directory || !scene_id || strchr(scene_id, '/') || strchr(scene_id, '\\') ||
+        snprintf(path, sizeof path, "%s/%s.ppm", directory, scene_id) >= (int)sizeof path ||
+        !kb_game_begin_profile(&world, &match, UINT64_C(1337), &content->physics) ||
+        !render_test_view(scene_id, &world, &view)) {
+        fprintf(stderr, "render-test: unknown scene '%s' (scenes: %s)\n", scene_id ? scene_id : "",
+                kb_render_test_scene_names());
+        return 2;
+    }
+    /* The software rasterizer's pixels depend slightly on how the frame is
+     * split into bands; reviewed hashes need one fixed split. */
+    if (!gl && setenv("KILIX_BILLIARDS_THREADS", "1", 1) != 0) return 1;
+    frame_source src = {NULL, &view};
+    kb_session *s = NULL;
+    if (!strcmp(scene_id, "ui")) {
+        /* The game HUD composited over the scene, as the session draws it. */
+        s = script(content, "aim");
+        if (!s) return 1;
+        src.session = s;
+    }
+    int status = render_frame("render-test", path, true, scene_id, 640, 400, gl, content, &src);
     kb_session_destroy(s);
     return status;
 }

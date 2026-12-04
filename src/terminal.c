@@ -4,7 +4,6 @@
 
 #include "kb_gfx.h"
 #include "kb_input_adapter.h"
-#include "kb_pointer.h"
 #include "kb_scene.h"
 #include "kb_session.h"
 #include "kb_shell.h"
@@ -164,7 +163,7 @@ static void live_event(kilix_game_host *host, void *user, const kittyin_event *e
         const kittyin_mouse_event *m = &event->data.mouse;
         double px, py;
         kittyts_session *term = kilix_game_host_terminal(host);
-        if (!kb_pointer_local_coordinates(m->x, m->y, kittyts_origin_x(term), kittyts_origin_y(term), game->width,
+        if (!kb_input_local_coordinates(m->x, m->y, kittyts_origin_x(term), kittyts_origin_y(term), game->width,
                                           game->height, &px, &py))
             return;
         in.x = px;

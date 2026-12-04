@@ -25,7 +25,9 @@ int main(void) {
     char *render[]={(char*)"kilix-billiards",(char*)"--render-test",
                     (char*)"/tmp",(char*)"aim",(char*)"--renderer=scalar"};
     char *render_bad[]={(char*)"kilix-billiards",(char*)"--render-test",
-                        (char*)"/tmp",(char*)"aim",(char*)"--renderer=gl"};
+                        (char*)"/tmp",(char*)"aim",(char*)"--renderer=auto"};
+    char *render_gl[]={(char*)"kilix-billiards",(char*)"--render-test",
+                       (char*)"/tmp",(char*)"aim",(char*)"--renderer=gl"};
     assert(kb_parse_options(1, plain, &o));
     assert(o.mode == KB_RUN_INTERACTIVE);
     assert(kb_parse_options(4, self, &o));
@@ -44,5 +46,6 @@ int main(void) {
     assert(kb_parse_options(5,render,&o)&&o.mode==KB_RUN_RENDER_TEST&&
            o.backend==KB_BACKEND_SCALAR&&o.scene_id==render[3]);
     assert(!kb_parse_options(5,render_bad,&o));
+    assert(kb_parse_options(5,render_gl,&o)&&o.mode==KB_RUN_RENDER_TEST&&o.backend==KB_BACKEND_OPENGL);
     return 0;
 }

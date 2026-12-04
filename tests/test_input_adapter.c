@@ -82,6 +82,12 @@ int main(void) {
     CHECK(mapping_contract() == 0);
     CHECK(keyboard_gamepad_parity() == 0);
     CHECK(buttons_and_release() == 0);
+    {
+        double x = 0, y = 0;
+        CHECK(kb_input_local_coordinates(125, 80, 25, 30, 640, 400, &x, &y) && x == 100 && y == 50);
+        CHECK(kb_input_local_coordinates(5, 999, 25, 30, 640, 400, &x, &y) && x == 0 && y == 399);
+        CHECK(!kb_input_local_coordinates(5, 5, 0, 0, 0, 400, &x, &y));
+    }
     puts("input adapter tests passed");
     return 0;
 }

@@ -33,5 +33,9 @@ size_t kb_input_adapter_poll(kb_input_adapter *adapter, int64_t now_ms,
                              kittyin_action_event *events, size_t capacity);
 void kb_input_adapter_close(kb_input_adapter *adapter);
 uint32_t kb_input_action_key(kb_action action);
+/* Terminal pixel position relative to the game's origin, clamped into the
+ * width x height frame.  False for a zero-sized frame. */
+bool kb_input_local_coordinates(int raw_x, int raw_y, int origin_x, int origin_y, unsigned width,
+                                unsigned height, double *x, double *y);
 
 #endif

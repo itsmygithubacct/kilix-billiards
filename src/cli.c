@@ -102,11 +102,11 @@ static bool parse_options(int argc, char **argv, kb_options *options) {
     }
     if (argc == 5 && strcmp(argv[1], "--render-test") == 0 &&
         argv[2][0] != '\0' && argv[3][0] != '\0' &&
-        strcmp(argv[4],"--renderer=scalar")==0) {
+        (strcmp(argv[4],"--renderer=scalar")==0||strcmp(argv[4],"--renderer=gl")==0)) {
         options->mode = KB_RUN_RENDER_TEST;
         options->output_path = argv[2];
         options->scene_id = argv[3];
-        options->backend = KB_BACKEND_SCALAR;
+        options->backend = strcmp(argv[4],"--renderer=gl")==0 ? KB_BACKEND_OPENGL : KB_BACKEND_SCALAR;
         return true;
     }
     if(argc==3&&strcmp(argv[1],"--physics-profile")==0&&argv[2][0]){options->mode=KB_RUN_PROFILE_CHECK;options->input_path=argv[2];return true;}

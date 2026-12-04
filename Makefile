@@ -32,7 +32,7 @@ override CFLAGS += -std=c11 -ffp-contract=off $(WARNINGS) -MMD -MP
 BUILD_DIR = build
 BIN_DIR = bin
 BIN = $(BIN_DIR)/kilix-billiards
-GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c src/gfx_gl.c
+GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gfx_gl.c
 SRC_BASE = $(filter-out $(GPU_ALL_SRC),$(wildcard src/*.c src/physics/*.c))
 ENABLE_GPU ?= auto
 GPU_PACKAGES = wayland-client wayland-egl wayland-protocols xkbcommon egl gl
@@ -54,7 +54,7 @@ GPU_PROTOCOL_SOURCE = $(GPU_GENERATED_DIR)/xdg-shell-protocol.c
 GPU_PROTOCOL_OBJ = $(GPU_GENERATED_DIR)/xdg-shell-protocol.o
 KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_DIR)/build/libkilix-render-3d-gl.a
 ifeq ($(GPU_ENABLED),1)
-SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gpu_scene.c src/gfx_gl.c
+SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gfx_gl.c
 GPU_EXTRA_OBJ = $(GPU_PROTOCOL_OBJ)
 GPU_EXTRA_LIB = $(KILIX_RENDER_3D_GL_LIB)
 override CPPFLAGS += -DKB_HAVE_GPU=1 -I$(GPU_GENERATED_DIR) $(shell pkg-config --cflags $(GPU_PACKAGES))
@@ -66,14 +66,14 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_assets test_audio_runtime test_camera test_cli test_content test_controller test_detmath test_game test_input_adapter test_notice \
-	test_paths test_persist test_pointer test_profile test_ui
+TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_assets test_audio_runtime test_cli test_content test_detmath test_game test_input_adapter test_notice \
+	test_paths test_persist test_profile
 TEST_PHYSICS_NAMES = test_physics test_performance test_break
 TEST_RULES_NAMES = test_rules test_scenarios test_pool test_session
 TEST_REPLAY_NAMES = test_replay_verify
 TEST_PROPERTY_NAMES = test_property
 TEST_FUZZ_NAMES = test_fuzz_smoke
-TEST_RENDER_NAMES = test_scene test_ball_texture test_render test_gpu_render test_render_assets
+TEST_RENDER_NAMES = test_scene test_ball_texture test_render_assets
 TEST_PLATFORM_NAMES = test_gpu test_gpu_platform test_wayland_lifecycle
 test_bins = $(addprefix $(BUILD_DIR)/tests/,$(1))
 DOC_FILES = README.md CHANGELOG.md docs/CONTENT.md docs/CONTROLS.md docs/RULES.md docs/SAVES.md
@@ -295,13 +295,13 @@ test-build-lane-isolation: all
 benchmark: $(BUILD_DIR)/tests/test_performance
 	$(BUILD_DIR)/tests/test_performance
 
-contact-sheet: all $(BUILD_DIR)/tests/test_gpu_render
+contact-sheet: all
 	tools/safe-rm-tree.sh "$(CONTACT_SHEET_DIR)"
 	mkdir -p "$(CONTACT_SHEET_DIR)/scalar" "$(CONTACT_SHEET_DIR)/gl"
 	@for scene in $(SCALAR_GOLDEN_SCENES); do \
 		$(BIN) --render-test "$(CONTACT_SHEET_DIR)/scalar" "$$scene" --renderer=scalar || exit $$?; \
 	done
-	$(BUILD_DIR)/tests/test_gpu_render "$(CONTACT_SHEET_DIR)/gl" aim
+	$(BIN) --render-test "$(CONTACT_SHEET_DIR)/gl" aim --renderer=gl
 	(cd "$(CONTACT_SHEET_DIR)/scalar" && sha256sum *.ppm) > "$(CONTACT_SHEET_DIR)/SCALAR-SHA256SUMS"
 	diff -u tests/scalar-goldens.sha256 "$(CONTACT_SHEET_DIR)/SCALAR-SHA256SUMS"
 	sha256sum "$(CONTACT_SHEET_DIR)/gl/aim.ppm" > "$(CONTACT_SHEET_DIR)/GL-SHA256SUMS"
