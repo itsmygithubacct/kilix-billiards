@@ -67,6 +67,8 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   without Kitty graphics now gets a message instead of a silent exit, a saved
   GPU preference falls back to the terminal where no GPU window can open, and
   an explicit `--renderer=gl` that cannot open one says why.
+- Built on Kilix Game SDK v0.7.0 (d86342a), which includes the terminal
+  session that restores keyboard and mouse modes cleanly on quit.
 
 ### Compatibility
 
