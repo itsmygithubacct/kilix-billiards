@@ -20,6 +20,7 @@ static int failures;
         }                                                                                           \
     } while (0)
 
+#define V3_SEEDS 200u
 #define V2_SEEDS 200u
 #define V1_SEEDS 40u
 #define MAX_TICKS (KB_PHYSICS_HZ * 30u)
@@ -157,15 +158,18 @@ static void check_rack(void)
 
 int main(void)
 {
-    kb_physics_profile v1 = kb_physics_profile_v1(), v2 = kb_physics_profile_v2();
+    kb_physics_profile v1 = kb_physics_profile_v1(), v2 = kb_physics_profile_v2(), v3 = kb_physics_profile_v3();
     CHECK(kb_physics_profile_canonical_version(&v1) == 1);
     CHECK(kb_physics_profile_canonical_version(&v2) == 2);
+    CHECK(kb_physics_profile_canonical_version(&v3) == 3);
     check_rack();
     check_order_independence();
 
-    break_stats a, b;
+    break_stats c, a, b;
+    run_breaks(&v3, V3_SEEDS, &c);
     run_breaks(&v2, V2_SEEDS, &a);
     run_breaks(&v1, V1_SEEDS, &b);
+    report("physics-v3", &c);
     report("physics-v2", &a);
     report("physics-v1", &b);
     double n = a.breaks;
@@ -185,6 +189,19 @@ int main(void)
     CHECK(b.pots_total / (double)b.breaks < 0.3);
     CHECK(b.rail_total / (double)b.breaks < 7.0);
     CHECK(a.spread_total / n > b.spread_total / b.breaks + 0.2);
+    /* v3 (the default) keeps v2's spread and fairness and pots more:
+     * fewer dry breaks and more balls per break over the same seeds. */
+    {
+        double m = c.breaks;
+        CHECK(c.rail_total / m >= 9.0 && c.spread_total / m >= 0.60);
+        CHECK(c.pots_hist[0] * 100u <= c.breaks * 28u);
+        CHECK(c.pots_hist[0] + c.breaks / 20u <= a.pots_hist[0]);
+        CHECK(c.pots_total / m >= a.pots_total / n + 0.15 && c.pots_total / m <= 2.5);
+        CHECK(c.pots_hist[4] <= c.breaks / 20u);
+        CHECK(c.legal >= c.breaks * 95u / 100u);
+        CHECK(c.scratches <= a.scratches + c.breaks / 50u);
+        CHECK(c.eights <= c.breaks * 2u / 100u);
+    }
     if (failures) {
         fprintf(stderr, "%d break checks failed\n", failures);
         return 1;

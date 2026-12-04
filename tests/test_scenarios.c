@@ -79,8 +79,8 @@ static bool load_fixture(const char *path,fixture *out) {
 }
 
 /* Fixtures name the physics they were reviewed with: version 1 (0.2) or 2. */
-static bool fixture_profile_known(const fixture *f){kb_physics_profile v1=kb_physics_profile_v1(),v2=kb_physics_profile_v2();return f->profile_id==kb_physics_profile_hash(&v1)||f->profile_id==kb_physics_profile_hash(&v2);}
-static kb_physics_profile fixture_profile(const fixture *f){kb_physics_profile v1=kb_physics_profile_v1();return f->profile_id==kb_physics_profile_hash(&v1)?v1:kb_physics_profile_v2();}
+static bool fixture_profile_known(const fixture *f){kb_physics_profile v1=kb_physics_profile_v1(),v2=kb_physics_profile_v2(),v3=kb_physics_profile_v3();return f->profile_id==kb_physics_profile_hash(&v1)||f->profile_id==kb_physics_profile_hash(&v2)||f->profile_id==kb_physics_profile_hash(&v3);}
+static kb_physics_profile fixture_profile(const fixture *f){kb_physics_profile v1=kb_physics_profile_v1(),v2=kb_physics_profile_v2();return f->profile_id==kb_physics_profile_hash(&v1)?v1:f->profile_id==kb_physics_profile_hash(&v2)?v2:kb_physics_profile_v3();}
 static void aim_match(kb_match *match,uint64_t seed){kb_match_init(match,seed);match->phase=KB_PHASE_AIM;match->shot_number=1;}
 static bool setup(const fixture *f,kb_physics_world *world,kb_match *match) {
     kb_physics_profile profile=fixture_profile(f);double r=profile.ball_radius;
@@ -121,7 +121,7 @@ static bool run(const fixture *f,bool report) {
 }
 
 int main(void){static const char*names[]={"straight-stop","straight-follow","straight-draw","grazing","combination","side-spin-cushion","legal-break","scratch","called-eight-finish","untouched-rack","illegal-break","jaw-rattle","clean-pocket","group-assignment","wrong-first","no-rail","bih-reject-accept","early-eight-loss","simultaneous-order"};
-    /* tests/fixtures holds the reviewed physics-v1 set, tests/fixtures/v2 the same scenarios under physics-v2. */
-    static const char*sets[]={"tests/fixtures","tests/fixtures/v2"};unsigned failed=0;
+    /* tests/fixtures holds the reviewed physics-v1 set; tests/fixtures/v2 and v3 the same scenarios under those profiles. */
+    static const char*sets[]={"tests/fixtures","tests/fixtures/v2","tests/fixtures/v3"};unsigned failed=0;
     for(size_t k=0;k<sizeof sets/sizeof sets[0];++k)for(size_t i=0;i<FIXTURE_COUNT;++i){char path[160];fixture f;assert(snprintf(path,sizeof path,"%s/%s.kbs",sets[k],names[i])>0);if(!load_fixture(path,&f)||!run(&f,true)){fprintf(stderr,"scenario failed: %s\n",path);++failed;}}
-    if(failed){fprintf(stderr,"%u scenario fixtures failed\n",failed);return 1;}puts("scenario fixtures passed (physics v1 and v2)");return 0;}
+    if(failed){fprintf(stderr,"%u scenario fixtures failed\n",failed);return 1;}puts("scenario fixtures passed (physics v1, v2 and v3)");return 0;}

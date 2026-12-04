@@ -28,8 +28,8 @@ int main(void)
     assert(kb_rules_manifest_v1_load("content/rules-8ball-v1.json",&rules,error,sizeof error));
     assert(kb_table_manifest_v1_load("content/table-standard-v1.json",&table,error,sizeof error));
     {
-        /* Version 1 stays loadable and keeps its identity; the files match
-         * the compiled canonical content for both versions. */
+        /* Versions 1 and 2 stay loadable and keep their identities; the files
+         * match the compiled canonical content for every version. */
         kb_runtime_content legacy, v1 = kb_runtime_content_canonical(1u), v2 = kb_runtime_content_canonical(2u);
         assert(kb_runtime_content_load_canonical("content/physics-v1.json","content/rules-8ball-v1.json",
                                        "content/table-standard-v1.json",&legacy,error,sizeof error));
@@ -41,6 +41,14 @@ int main(void)
                                        "content/table-standard-v1.json",&content,error,sizeof error));
         assert(content.physics_id==v2.physics_id&&content.compatibility_id==v2.compatibility_id);
         assert(kb_physics_profile_canonical_version(&content.physics)==2u);
+        /* Version 3 is the default for new games. */
+        {kb_runtime_content v3=kb_runtime_content_canonical(3u);
+         assert(v3.physics_id!=v2.physics_id&&v3.compatibility_id!=v2.compatibility_id);
+         assert(kb_runtime_content_load_canonical("content/physics-v3.json","content/rules-8ball-v1.json",
+                                        "content/table-standard-v1.json",&content,error,sizeof error));
+         assert(content.physics_id==v3.physics_id&&content.compatibility_id==v3.compatibility_id);
+         assert(content.physics_id==UINT64_C(0x6a5e067c4b0fb43a));
+         assert(kb_physics_profile_canonical_version(&content.physics)==3u);}
     }
     assert(content.physics_id==kb_physics_profile_hash(&content.physics));
     assert(content.rules_id==kb_rules_manifest_v1_identity(&rules)&&content.table_id==kb_table_manifest_v1_identity(&table));

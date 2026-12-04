@@ -73,10 +73,11 @@ typedef struct kb_physics_world {
     bool exhausted;
 } kb_physics_world;
 
-/* Canonical profiles.  The default is the current one (version 2); version 1
- * stays available for 0.2 replays, saves and scenario fixtures. */
+/* Canonical profiles.  The default is the current one (version 3); versions
+ * 1 and 2 stay available for older replays, saves and scenario fixtures. */
 kb_physics_profile kb_physics_profile_v1(void);
 kb_physics_profile kb_physics_profile_v2(void);
+kb_physics_profile kb_physics_profile_v3(void);
 kb_physics_profile kb_physics_default_profile(void);
 bool kb_physics_profile_valid(const kb_physics_profile *profile);
 void kb_physics_world_init(kb_physics_world *world,

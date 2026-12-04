@@ -52,8 +52,13 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   about two breaks in three; under v1 it was five cushions and 0.15 balls.
   Racks get tiny seeded imperfections so no two break alike, and breaks start
   at full power (8.5 m/s).
-- Physics v1 stays installed: replays recorded with it still verify, and 0.2
-  match saves are migrated using it.
+- Physics profile v3 (`content/physics-v3.json`), the default for new games,
+  has pockets 5 mm wider in radius and a slightly faster cloth. Over the same
+  200 test racks a quarter of breaks pot nothing instead of 35.5%, and a break
+  pots 1.21 balls instead of 0.94, with the same 5% scratch rate.
+- Physics v1 and v2 stay installed: replays recorded with them still verify,
+  0.2 match saves are migrated using v1, and a saved game resumes with the
+  profile it started with.
 - Preferences and saves moved to `preferences.kbst`, `statistics.kbst` and
   `game.kbsv`. Settings and a between-shots match from 0.2 are migrated
   automatically.

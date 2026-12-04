@@ -65,9 +65,11 @@ authority hashes. On
 every tick it rejects non-finite or out-of-bounds state, overlap beyond the
 documented solver tolerance, kinetic-energy increase, solver exhaustion, and
 failure to sleep within the shot bound. The reviewed final campaign result is
-`property commands=10000 hash=2be5e550c9883237 status=ok` with physics v1 (0.2)
-and `property commands=10000 hash=7db48dc656db7178 status=ok` with physics v2
-(0.3), whose wider simultaneity window solves several contacts together. (The
+`property commands=10000 hash=2be5e550c9883237 status=ok` with physics v1 (0.2),
+`property commands=10000 hash=7db48dc656db7178 status=ok` with physics v2,
+whose wider simultaneity window solves several contacts together, and
+`property commands=10000 hash=61792b860ed6b8de status=ok` with physics v3
+(0.3). (The
 v2 value was `f3fd06c270f5a00c` before the physics switched from the C
 library's `sin`, `cos` and `hypot` to the platform-independent versions in
 `include/kb_detmath.h`; C libraries differ in the last bit, which made CI's
@@ -159,13 +161,22 @@ named by `KILIX_BILLIARDS_FRAME_LOG`.
 ## 0.3.0 break physics
 
 `tests/test_break.c` plays a full-power break from the head spot over 200 rack
-seeds, with a slight seeded aim error. With physics v2 it measured 0.94 balls
+seeds, with a slight seeded aim error. Physics v3, the default for new games,
+measured 1.21 balls pocketed per break: 50 breaks pocketed none (25%), 84 one,
+47 two, 13 three and 6 four or more, with 10.4 object balls reaching a cushion,
+0.72 m spread, 5% scratches and one 8 on the break in 200 (0.5%). Its pockets
+are 5 mm wider in radius (0.070 m) and its cloth slightly faster (rolling
+friction 0.008). Of the single changes tried, a wider pocket and a faster
+cloth each removed a few dry breaks; livelier balls added scratches, and
+livelier cushions or a narrower simultaneity window made breaks worse.
+With physics v2 it measured 0.94 balls
 pocketed per break: 71 breaks pocketed none, 84 one, 32 two, 13 three and none
 four or more. About 10.2 object balls reached a cushion, the balls ended 0.71 m
 from their centroid on average, 5% of breaks scratched, none pocketed the 8
 and all were legal. The same breaks with physics v1 pocket 0.15 balls, reach
 5.1 cushions and end 0.42 m apart. The test asserts spread and potting bounds,
-that a break does not depend on contact insertion order, and the v1 contrast.
+that a break does not depend on contact insertion order, the v1 contrast, and
+that v3 has fewer dry breaks and more pots than v2 without more scratches.
 
 ## 0.3.0 renderer parity and terminal performance
 

@@ -103,6 +103,7 @@ INSTALL_FILE_RELS = $(patsubst /%,%,$(bindir))/kilix-billiards \
 	$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json \
 	$(patsubst /%,%,$(gamesdatadir))/content/physics-v2.json \
+	$(patsubst /%,%,$(gamesdatadir))/content/physics-v3.json \
 	$(patsubst /%,%,$(gamesdatadir))/assets/audio/PROVENANCE.md \
 	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/PROVENANCE.md \
 	$(patsubst /%,%,$(gamesdatadir))/assets/graphics/prompts.json \
@@ -221,7 +222,7 @@ install: $(BIN) $(AUDIO_ASSETS)
 	$(INSTALL) -m 0755 $(BIN) "$(DESTDIR)$(bindir)/kilix-billiards"
 	$(INSTALL) -m 0644 content/audio-cues.txt content/rules-8ball-v1.json \
 		content/table-standard-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
-	$(INSTALL) -m 0644 content/physics-v1.json content/physics-v2.json "$(DESTDIR)$(gamesdatadir)/content/"
+	$(INSTALL) -m 0644 content/physics-v1.json content/physics-v2.json content/physics-v3.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 content/render-assets-v1.json "$(DESTDIR)$(gamesdatadir)/content/"
 	$(INSTALL) -m 0644 assets/audio/PROVENANCE.md "$(DESTDIR)$(gamesdatadir)/assets/audio/"
 	$(INSTALL) -m 0644 assets/graphics/PROVENANCE.md assets/graphics/prompts.json $(GRAPHICS_ASSETS) \
@@ -247,6 +248,7 @@ test-install: all
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/table-standard-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v2.json"
+	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/physics-v3.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/content/render-assets-v1.json"
 	@test -r "$(INSTALL_STAGE)$(gamesdatadir)/assets/graphics/PROVENANCE.md"
 	@test -r "$(INSTALL_STAGE)$(mandir)/man6/kilix-billiards.6"
@@ -336,6 +338,7 @@ _package: all
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/table-standard-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v1.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v2.json'
+	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(gamesdatadir))/content/physics-v3.json'
 	@tar -tzf "$(PACKAGE_ARCHIVE)" | grep -q './$(patsubst /%,%,$(docdir))/DEPENDENCIES.txt'
 
 package: package-portable
