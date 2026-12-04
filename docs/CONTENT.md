@@ -37,7 +37,8 @@ scratch rate. `tests/test_break.c` measures this and checks all three profiles.
 Versions 1 and 2 stay installed and loadable. Replays carry the physics identity in
 their header, and `--verify-replay` uses the profile that recorded them. The
 0.2 save format (`match.kbms`) is bound to v1 and is migrated into a current
-game; a saved 0.3 game keeps the profile it was started with. `tests/fixtures`
+game; a saved 0.3 game holds ball positions only and resumes with the current
+profile. `tests/fixtures`
 holds the reviewed v1 scenario fixtures, and `tests/fixtures/v2` and
 `tests/fixtures/v3` the same scenarios under those profiles; all three sets run
 in `make test`.

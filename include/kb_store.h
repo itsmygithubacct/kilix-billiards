@@ -8,6 +8,7 @@
 
 #include "kb_ai.h"
 #include "kb_content.h"
+#include "kb_game_record.h"
 #include "kb_physics.h"
 #include "kb_pool.h"
 #include "kilix_state.h"
@@ -120,8 +121,8 @@ void kb_game_save_restore(const kb_game_save *save, kb_physics_world *world);
 
 /* Persistent stores below base_directory (NULL for XDG data storage). */
 typedef struct kb_storage {
-    kilixstate_store prefs, legacy_settings, stats, game, legacy_match;
-    bool prefs_ok, legacy_settings_ok, stats_ok, game_ok, legacy_match_ok;
+    kilixstate_store prefs, legacy_settings, stats, game, legacy_match, record;
+    bool prefs_ok, legacy_settings_ok, stats_ok, game_ok, legacy_match_ok, record_ok;
 } kb_storage;
 
 void kb_storage_open(kb_storage *storage, const char *base_directory);
@@ -136,5 +137,11 @@ bool kb_storage_load_game(kb_storage *storage, const kb_runtime_content *content
                           bool *missing);
 bool kb_storage_save_game(kb_storage *storage, const kb_game_save *save);
 bool kb_storage_clear_game(kb_storage *storage);
+/* The whole-game replay of the latest game, last-game.kbgr: the raw
+ * kb_game_record encoding, so the file itself is the export. */
+bool kb_storage_save_record(kb_storage *storage, const uint8_t *bytes, size_t size);
+bool kb_storage_load_record(kb_storage *storage, uint8_t *bytes, size_t capacity, size_t *size);
+/* Full path of last-game.kbgr, for messages. */
+bool kb_storage_record_path(const kb_storage *storage, char *path, size_t capacity);
 
 #endif

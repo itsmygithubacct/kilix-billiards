@@ -17,7 +17,8 @@ typedef enum kb_run_mode {
     KB_RUN_SIMULATE_SHOT,
     KB_RUN_VERIFY_REPLAY,
     KB_RUN_ASSET_CHECK,
-    KB_RUN_SCREENSHOT
+    KB_RUN_SCREENSHOT,
+    KB_RUN_EXPORT_REPLAY
 } kb_run_mode;
 
 typedef struct kb_options {

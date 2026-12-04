@@ -26,6 +26,7 @@ static void usage(FILE *stream) {
           "  --physics-profile PATH\n"
           "  --simulate-shot FIXTURE AIM,POWER,TIP_X,TIP_Y,ELEVATION\n"
           "  --verify-replay PATH\n"
+          "  --export-replay OUT        copy the latest game's replay to OUT\n"
           "\n"
           "Environment: KILIX_BILLIARDS_DATA_DIR (game content), XDG_DATA_HOME (saves),\n"
           "KILIX_BILLIARDS_THREADS (terminal renderer threads).\n", stream);

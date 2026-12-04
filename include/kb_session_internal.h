@@ -9,6 +9,7 @@
 #include "kb_audio.h"
 #include "kb_audio_runtime.h"
 #include "kb_challenge.h"
+#include "kb_game_record.h"
 #include "kb_session.h"
 #include "kb_store.h"
 #include "kilix_game_audio.h"
@@ -103,6 +104,14 @@ typedef struct kb_play {
     kb_physics_world replay_world;
     double replay_accum, replay_t;
 
+    /* Whole-game replay (kb_session.record): on for 8-ball and 9-ball games
+     * recorded from the break; the cue ball as the last shot left it, and
+     * the shot in flight. */
+    bool recording;
+    kb_ball record_cue;
+    uint64_t record_tick;
+    kb_game_record_shot record_shot;
+
     /* Practice undo. */
     bool can_undo;
     kb_physics_world undo_world;
@@ -127,6 +136,7 @@ struct kb_session {
     bool storage_open, prefs_blocked, stats_blocked, game_blocked;
     bool have_save;
     kb_game_save save;
+    kb_game_record record;
 
     kb_session_screen_id stack[KB_STACK_DEPTH];
     int depth;

@@ -38,6 +38,12 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   `--screenshot`; `KILIX_BILLIARDS_THREADS` and `KILIX_BILLIARDS_FRAME_LOG`
   for the terminal renderer.
 - README screenshots, CHANGELOG and GitHub Actions CI.
+- Whole-game replays. Every 8-ball and 9-ball game is recorded shot by shot
+  (strike, cue-ball placement, physics steps, result and state hash) and saved
+  after each shot as `last-game.kbgr` in the data directory; a resumed game
+  keeps recording. `--export-replay OUT` copies it out after checking it, and
+  `--verify-replay` now also replays these files bit for bit and names the
+  first shot that diverges.
 
 ### Changed
 
@@ -57,8 +63,8 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   200 test racks a quarter of breaks pot nothing instead of 35.5%, and a break
   pots 1.21 balls instead of 0.94, with the same 5% scratch rate.
 - Physics v1 and v2 stay installed: replays recorded with them still verify,
-  0.2 match saves are migrated using v1, and a saved game resumes with the
-  profile it started with.
+  and 0.2 match saves are migrated using v1. A saved game holds ball positions
+  only, so it resumes with the current profile.
 - Preferences and saves moved to `preferences.kbst`, `statistics.kbst` and
   `game.kbsv`. Settings and a between-shots match from 0.2 are migrated
   automatically.

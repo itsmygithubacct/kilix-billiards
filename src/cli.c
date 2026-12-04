@@ -112,6 +112,7 @@ static bool parse_options(int argc, char **argv, kb_options *options) {
     if(argc==3&&strcmp(argv[1],"--physics-profile")==0&&argv[2][0]){options->mode=KB_RUN_PROFILE_CHECK;options->input_path=argv[2];return true;}
     if(argc==4&&strcmp(argv[1],"--simulate-shot")==0&&argv[2][0]&&argv[3][0]){options->mode=KB_RUN_SIMULATE_SHOT;options->input_path=argv[2];options->command_text=argv[3];return true;}
     if(argc==3&&strcmp(argv[1],"--verify-replay")==0&&argv[2][0]){options->mode=KB_RUN_VERIFY_REPLAY;options->input_path=argv[2];return true;}
+    if(argc==3&&strcmp(argv[1],"--export-replay")==0&&argv[2][0]){options->mode=KB_RUN_EXPORT_REPLAY;options->output_path=argv[2];return true;}
     if(argc==2&&strcmp(argv[1],"--asset-check")==0){options->mode=KB_RUN_ASSET_CHECK;return true;}
     if(argc>=4&&strcmp(argv[1],"--screenshot")==0){
         const char *pos[4]={NULL,NULL,NULL,NULL};int npos=0;uint64_t w=1280,h=800;

@@ -21,7 +21,13 @@ kilix-billiards \- 3D pool (8-ball, 9-ball, practice and trick shots) for the te
 .I seed shots
 .br
 .B kilix-billiards --render-test
-.I output_dir scene_id --renderer=scalar
+.I output_dir scene_id --renderer=scalar|gl
+.br
+.B kilix-billiards --verify-replay
+.I file
+.br
+.B kilix-billiards --export-replay
+.I out
 .SH DESCRIPTION
 .B Kilix Billiards
 is a 3D pool game with 8-ball and 9-ball against a computer opponent at four
@@ -61,8 +67,19 @@ cpu, place, challenge, gameover and attract.
 .BI --selftest " seed shots"
 Run a deterministic simulation check.
 .TP
-.BI --render-test " output_dir scene_id --renderer=scalar"
-Render a named diagnostic scene to a PPM image and exit.
+.BI --render-test " output_dir scene_id --renderer=scalar|gl"
+Render a renderer-feature scene (aim, transform, clipping, depth, uv,
+lighting-material, ball-orientation-livery, shadow or ui) to a 640x400 PPM
+image and exit.
+.TP
+.BI --verify-replay " file"
+Replay a whole-game replay (or a 0.2 match replay) and report whether it
+reproduces exactly, or the first shot that diverges.
+.TP
+.BI --export-replay " out"
+Copy the whole-game replay of the latest 8-ball or 9-ball game to
+.I out
+after checking that it replays.
 .TP
 .B --rules-test
 Run deterministic rules fixtures and exit nonzero on failure.
@@ -97,9 +114,10 @@ Installed content, art, sound and asset provenance.
 .TP
 .I $XDG_DATA_HOME/kilix-billiards
 .IR preferences.kbst ,
-.I statistics.kbst
-and
-.IR game.kbsv .
+.IR statistics.kbst ,
+.I game.kbsv
+and the latest game's replay
+.IR last-game.kbgr .
 .SH SEE ALSO
 kitty(1)
 .SH LICENSE

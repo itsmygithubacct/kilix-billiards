@@ -3,6 +3,8 @@
 #include "kb_table.h"
 #include "kb_content.h"
 #include "kb_profile.h"
+#include "kb_aim.h"
+#include "kb_game_record.h"
 
 #include <math.h>
 #include <string.h>
@@ -60,3 +62,208 @@ bool kb_game_replay_record_shot_content(kb_replay*r,kb_physics_world*w,kb_match*
 bool kb_game_replay_record_shot(kb_replay*r,kb_physics_world*w,kb_match*m,const kb_shot_command_v1*c,uint8_t called,uint32_t max_ticks){kb_runtime_content content=default_content();return kb_game_replay_record_shot_content(r,w,m,c,called,&content,max_ticks);}
 bool kb_game_replay_verify_content(const kb_replay*r,const kb_runtime_content*c,kb_physics_world*outw,kb_match*outm,uint32_t max_ticks,uint32_t*failed){kb_physics_world w;kb_match m;if(failed)*failed=UINT32_MAX;if(!r||!header_matches(&r->header,c)||r->count>KB_MAX_REPLAY_SHOTS||!kb_game_begin_profile(&w,&m,r->header.rack_seed,&c->physics))return false;for(uint32_t i=0;i<r->count;++i){const kb_replay_record*x=&r->records[i];if(!kb_replay_record_valid(x)||!prepare_placement(&w,&m,x)||kb_game_authority_hash_content(&w,&m,c)!=x->pre_hash||!kb_game_apply_called_shot(&w,&m,&x->command,x->called_pocket)||!kb_game_simulate_until_sleep(&w,&m,max_ticks)||kb_game_authority_hash_content(&w,&m,c)!=x->post_hash||!resolution_equal(&m.last_resolution,&x->resolution)){if(failed)*failed=i;return false;}}if(outw)*outw=w;if(outm)*outm=m;return true;}
 bool kb_game_replay_verify(const kb_replay*r,kb_physics_world*outw,kb_match*outm,uint32_t max_ticks,uint32_t*failed){kb_runtime_content c=default_content();return kb_game_replay_verify_content(r,&c,outw,outm,max_ticks,failed);}
+
+/* --- whole-game records (kb_game_record.h) ------------------------------ */
+
+#define GAME_RECORD_VERSION 1u
+static const uint8_t game_record_magic[8] = {'K', 'B', 'G', 'A', 'M', 'E', '1', 0};
+
+uint64_t kb_game_record_state_hash(const kb_physics_world *w, const kb_pool_state *s)
+{
+    uint64_t world = kb_physics_hash(w), h = UINT64_C(1469598103934665603);
+    if (!world || !s) return 0;
+    hash64(&h, UINT64_C(0x4b4247414d450001));
+    hash64(&h, world);
+    hash64(&h, (uint64_t)s->type); hash64(&h, (uint64_t)s->phase); hash64(&h, s->player); hash64(&h, s->players);
+    hash64(&h, (uint64_t)s->group[0]); hash64(&h, (uint64_t)s->group[1]); hash64(&h, s->kitchen);
+    hash64(&h, s->fouls[0]); hash64(&h, s->fouls[1]); hash64(&h, s->winner); hash64(&h, s->shot_number);
+    hash64(&h, s->visits[0]); hash64(&h, s->visits[1]); hash64(&h, s->pocketed);
+    return h;
+}
+
+bool kb_game_record_begin(kb_game_record *r, kb_game_type type, uint64_t seed, uint8_t breaker,
+                          const kb_physics_profile *profile)
+{
+    uint64_t id = kb_physics_profile_hash(profile);
+    if (!r || !id || (type != KB_GAME_EIGHT_BALL && type != KB_GAME_NINE_BALL) || breaker > 1) return false;
+    r->physics_id = id;
+    r->rack_seed = seed;
+    r->type = (uint8_t)type;
+    r->breaker = breaker;
+    r->count = 0;
+    return true;
+}
+
+static bool game_shot_valid(const kb_game_record_shot *x)
+{
+    return isfinite(x->angle) && isfinite(x->power) && isfinite(x->tip_x) && isfinite(x->tip_y) &&
+           isfinite(x->elevation) && isfinite(x->cue_x) && isfinite(x->cue_y) && fabs(x->angle) < 1e6 &&
+           x->power >= 0.0 && x->power <= 1.0 && fabs(x->tip_x) <= 1.0 && fabs(x->tip_y) <= 1.0 &&
+           x->elevation >= 0.0 && x->elevation <= 1.6 &&
+           (x->called_pocket == KB_POOL_NO_POCKET || x->called_pocket < KB_POCKET_COUNT) &&
+           (x->placed || (x->cue_x == 0.0 && x->cue_y == 0.0)) && x->ticks > 0 &&
+           x->ticks <= KB_PHYSICS_HZ * 60u && x->foul <= KB_POOL_FOUL_ILLEGAL_BREAK &&
+           (x->game_over ? x->winner <= 1 && !x->continue_turn : x->winner == KB_POOL_NO_PLAYER) &&
+           (x->scored & 1u) == 0 && x->state_hash != 0;
+}
+
+bool kb_game_record_add(kb_game_record *r, const kb_game_record_shot *x)
+{
+    if (!r || !x || r->count >= KB_GAME_RECORD_MAX_SHOTS || kb_game_record_finished(r) || !game_shot_valid(x))
+        return false;
+    r->shots[r->count++] = *x;
+    return true;
+}
+
+bool kb_game_record_finished(const kb_game_record *r)
+{
+    return r && r->count > 0 && r->shots[r->count - 1].game_over;
+}
+
+static bool game_header_valid(const kb_game_record *r)
+{
+    return r && r->physics_id && (r->type == KB_GAME_EIGHT_BALL || r->type == KB_GAME_NINE_BALL) &&
+           r->breaker <= 1 && r->count <= KB_GAME_RECORD_MAX_SHOTS;
+}
+
+size_t kb_game_record_encoded_size(const kb_game_record *r)
+{
+    if (!game_header_valid(r)) return 0;
+    for (uint32_t i = 0; i < r->count; ++i)
+        if (!game_shot_valid(&r->shots[i]) || (r->shots[i].game_over && i + 1 != r->count)) return 0;
+    return KB_GAME_RECORD_HEADER_SIZE + (size_t)r->count * KB_GAME_RECORD_SHOT_SIZE;
+}
+
+bool kb_game_record_encode(const kb_game_record *r, uint8_t *d, size_t cap, size_t *written)
+{
+    size_t n = kb_game_record_encoded_size(r);
+    if (written) *written = 0;
+    if (!n || !d || cap < n) return false;
+    memset(d, 0, KB_GAME_RECORD_HEADER_SIZE);
+    memcpy(d, game_record_magic, 8);
+    put32(d + 8, GAME_RECORD_VERSION);
+    put32(d + 12, r->count);
+    put64(d + 16, r->physics_id);
+    put64(d + 24, r->rack_seed);
+    d[32] = r->type;
+    d[33] = r->breaker;
+    uint8_t *p = d + KB_GAME_RECORD_HEADER_SIZE;
+    for (uint32_t i = 0; i < r->count; ++i, p += KB_GAME_RECORD_SHOT_SIZE) {
+        const kb_game_record_shot *x = &r->shots[i];
+        put_double(p, x->angle); put_double(p + 8, x->power); put_double(p + 16, x->tip_x);
+        put_double(p + 24, x->tip_y); put_double(p + 32, x->elevation);
+        put_double(p + 40, x->cue_x); put_double(p + 48, x->cue_y);
+        put32(p + 56, x->ticks);
+        put64(p + 60, x->state_hash);
+        p[68] = x->called_pocket;
+        p[69] = (uint8_t)((x->placed ? 1u : 0u) | (x->is_break ? 2u : 0u) | (x->continue_turn ? 4u : 0u) |
+                          (x->game_over ? 8u : 0u));
+        p[70] = x->winner;
+        p[71] = x->foul;
+        put16(p + 72, x->scored);
+        p[74] = p[75] = 0;
+    }
+    if (written) *written = n;
+    return true;
+}
+
+bool kb_game_record_is_encoded(const uint8_t *s, size_t n)
+{
+    return s && n >= 8 && memcmp(s, game_record_magic, 8) == 0;
+}
+
+bool kb_game_record_decode(const uint8_t *s, size_t n, kb_game_record *out)
+{
+    static kb_game_record t;
+    if (!out || !kb_game_record_is_encoded(s, n) || n < KB_GAME_RECORD_HEADER_SIZE ||
+        get32(s + 8) != GAME_RECORD_VERSION)
+        return false;
+    uint32_t count = get32(s + 12);
+    if (count > KB_GAME_RECORD_MAX_SHOTS || n != KB_GAME_RECORD_HEADER_SIZE + (size_t)count * KB_GAME_RECORD_SHOT_SIZE)
+        return false;
+    for (unsigned z = 34; z < KB_GAME_RECORD_HEADER_SIZE; ++z)
+        if (s[z]) return false;
+    memset(&t, 0, sizeof t);
+    t.count = count;
+    t.physics_id = get64(s + 16);
+    t.rack_seed = get64(s + 24);
+    t.type = s[32];
+    t.breaker = s[33];
+    if (!game_header_valid(&t)) return false;
+    const uint8_t *p = s + KB_GAME_RECORD_HEADER_SIZE;
+    for (uint32_t i = 0; i < count; ++i, p += KB_GAME_RECORD_SHOT_SIZE) {
+        kb_game_record_shot *x = &t.shots[i];
+        if (p[69] > 15u || p[74] || p[75]) return false;
+        x->angle = get_double(p); x->power = get_double(p + 8); x->tip_x = get_double(p + 16);
+        x->tip_y = get_double(p + 24); x->elevation = get_double(p + 32);
+        x->cue_x = get_double(p + 40); x->cue_y = get_double(p + 48);
+        x->ticks = get32(p + 56);
+        x->state_hash = get64(p + 60);
+        x->called_pocket = p[68];
+        x->placed = (p[69] & 1u) != 0;
+        x->is_break = (p[69] & 2u) != 0;
+        x->continue_turn = (p[69] & 4u) != 0;
+        x->game_over = (p[69] & 8u) != 0;
+        x->winner = p[70];
+        x->foul = p[71];
+        x->scored = get16(p + 72);
+        if (!game_shot_valid(x) || (x->game_over && i + 1 != count)) return false;
+    }
+    *out = t;
+    return true;
+}
+
+bool kb_game_record_rack(const kb_game_record *r, const kb_physics_profile *profile, kb_physics_world *w,
+                         kb_pool_state *st)
+{
+    if (!game_header_valid(r) || !w || !st || kb_physics_profile_hash(profile) != r->physics_id) return false;
+    kb_physics_profile copy = *profile;
+    kb_physics_world_init(w, &copy);
+    kb_pool_init(st, (kb_game_type)r->type);
+    kb_pool_rack(w, (kb_game_type)r->type, r->rack_seed);
+    st->player = r->breaker;
+    return true;
+}
+
+bool kb_game_record_play_shot(const kb_game_record_shot *x, kb_physics_world *w, kb_pool_state *st)
+{
+    kb_pool_shot rec;
+    kb_pool_result res;
+    if (!x || !w || !st || !game_shot_valid(x) || st->phase == KB_POOL_GAME_OVER) return false;
+    /* The session leaves ball in hand once the cue ball is down. */
+    if (st->phase == KB_POOL_BALL_IN_HAND) st->phase = KB_POOL_AIM;
+    if (x->placed) {
+        double hw = w->profile.table_half_width, hl = w->profile.table_half_length;
+        if (fabs(x->cue_x) >= hw || fabs(x->cue_y) >= hl) return false;
+        kb_physics_ball_set(w, 0, (kb_vec3){x->cue_x, x->cue_y, 0});
+    }
+    if (!w->balls[0].active || w->balls[0].pocketed) return false;
+    kb_pool_shot_begin(&rec, st, w, x->called_pocket);
+    if (rec.is_break != x->is_break) return false;
+    double power = x->power < 0.02 ? 0.02 : x->power;
+    if (!(rec.is_break ? kb_strike_break : kb_strike)(w, x->angle, power, x->tip_x, x->tip_y, x->elevation))
+        return false;
+    for (uint32_t t = 0; t < x->ticks; ++t)
+        if (kb_physics_step(w)) kb_pool_shot_record(&rec, w);
+    if (!kb_pool_resolve(st, &rec, &res)) return false;
+    if (res.respot_ball != KB_POOL_NO_BALL) (void)kb_pool_spot_ball(w, res.respot_ball);
+    return (uint8_t)res.foul == x->foul && res.continue_turn == x->continue_turn && res.game_over == x->game_over &&
+           res.winner == x->winner && res.scored == x->scored && kb_game_record_state_hash(w, st) == x->state_hash;
+}
+
+bool kb_game_record_verify(const kb_game_record *r, const kb_physics_profile *profile, kb_physics_world *out_world,
+                           kb_pool_state *out_state, uint32_t *failed)
+{
+    static kb_physics_world w;
+    kb_pool_state st;
+    if (failed) *failed = UINT32_MAX;
+    if (!kb_game_record_rack(r, profile, &w, &st)) return false;
+    for (uint32_t i = 0; i < r->count; ++i)
+        if (!kb_game_record_play_shot(&r->shots[i], &w, &st)) {
+            if (failed) *failed = i;
+            return false;
+        }
+    if (out_world) *out_world = w;
+    if (out_state) *out_state = st;
+    return true;
+}

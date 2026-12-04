@@ -1,6 +1,7 @@
 #include "kb_app.h"
 
 #include "kb_game.h"
+#include "kb_game_record.h"
 #include "kb_audio_runtime.h"
 #include "kb_match.h"
 #include "kb_physics.h"
@@ -186,7 +187,25 @@ static bool runtime_content_version(unsigned version,kb_runtime_content*out);
  * installed version whose identity matches the replay header. */
 static bool replay_content(const kb_replay*r,kb_runtime_content*out)
 {if(!runtime_content(out))return false;if(r->header.physics_hash==out->physics_id)return true;for(unsigned v=1u;v<KB_PHYSICS_PROFILE_VERSION;++v){kb_runtime_content old;if(runtime_content_version(v,&old)&&r->header.physics_hash==old.physics_id){*out=old;break;}}return true;}
-static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;kb_runtime_content content;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!replay_content(&r,&content)){return 1;}if(!kb_game_replay_verify_content(&r,&content,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){if(failed==UINT32_MAX)fputs("verify-replay: runtime content mismatch\n",stderr);else fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " compatibility=%016" PRIx64 " status=ok\n",r.count,content.compatibility_id);return 0;}
+/* A whole-game record names its physics by identity; find the installed
+ * profile version that matches. */
+static bool record_profile(const kb_game_record*r,kb_physics_profile*out)
+{for(unsigned v=KB_PHYSICS_PROFILE_VERSION;v>=1u;--v){kb_runtime_content c;if(runtime_content_version(v,&c)&&c.physics_id==r->physics_id){*out=c.physics;return true;}}fputs("verify-replay: the replay's physics profile is not installed\n",stderr);return false;}
+static int verify_record(const uint8_t*data,size_t size,kb_game_record*r)
+{kb_physics_profile profile;uint32_t failed=0;static kb_physics_world w;kb_pool_state st;if(!kb_game_record_decode(data,size,r)){fputs("verify-replay: invalid game replay\n",stderr);return 1;}if(!record_profile(r,&profile))return 1;
+ if(!kb_game_record_verify(r,&profile,&w,&st,&failed)){if(failed==UINT32_MAX)fputs("verify-replay: replay does not match its physics profile\n",stderr);else fprintf(stderr,"verify-replay: divergence at shot %" PRIu32 "\n",failed+1u);return 1;}
+ printf("verify-replay kind=game game=%s shots=%" PRIu32 " finished=%s winner=%s physics=%016" PRIx64 " status=ok\n",kb_pool_game_name((kb_game_type)r->type),r->count,kb_game_record_finished(r)?"yes":"no",st.winner<=1u?(st.winner==0u?"player1":"player2"):"none",r->physics_id);return 0;}
+static int verify_replay(const char*path){uint8_t*data;size_t size;kb_replay r;kb_runtime_content content;uint32_t failed;if(!read_bounded(path,&data,&size)){fputs("verify-replay: cannot read bounded replay\n",stderr);return 1;}if(kb_game_record_is_encoded(data,size)){static kb_game_record record;int status=verify_record(data,size,&record);free(data);return status;}bool decoded=kb_replay_decode(data,size,&r);free(data);if(!decoded){fputs("verify-replay: invalid replay\n",stderr);return 1;}if(!replay_content(&r,&content)){return 1;}if(!kb_game_replay_verify_content(&r,&content,NULL,NULL,KB_PHYSICS_HZ*30u,&failed)){if(failed==UINT32_MAX)fputs("verify-replay: runtime content mismatch\n",stderr);else fprintf(stderr,"verify-replay: divergence at record %" PRIu32 "\n",failed);return 1;}printf("verify-replay records=%" PRIu32 " compatibility=%016" PRIx64 " status=ok\n",r.count,content.compatibility_id);return 0;}
+/* Copies the latest game's replay (last-game.kbgr in the data directory) to
+ * path after checking that it replays. */
+static int export_replay(const char*path)
+{static uint8_t bytes[KB_GAME_RECORD_MAX_SIZE];static kb_game_record r;kb_storage st;size_t n=0;char from[4096]={0};FILE*f;int status;
+ kb_storage_open(&st,NULL);bool loaded=kb_storage_load_record(&st,bytes,sizeof bytes,&n);(void)kb_storage_record_path(&st,from,sizeof from);kb_storage_close(&st);
+ if(!loaded){fputs("export-replay: no game replay saved yet\n",stderr);return 1;}
+ if((status=verify_record(bytes,n,&r))!=0)return status;
+ if((f=fopen(path,"wb"))==NULL||fwrite(bytes,1,n,f)!=n){if(f)fclose(f);fprintf(stderr,"export-replay: cannot write %s\n",path);return 1;}
+ if(fclose(f)!=0){fprintf(stderr,"export-replay: cannot write %s\n",path);return 1;}
+ printf("export-replay shots=%" PRIu32 " bytes=%zu from=%s path=%s\n",r.count,n,from,path);return 0;}
 static int asset_check(void){static const char*required[]={"content/physics-v1.json","content/physics-v2.json","content/physics-v3.json","content/rules-8ball-v1.json","content/table-standard-v1.json","content/render-assets-v1.json","assets/graphics/PROVENANCE.md"};char path[4096],physics[4096],rules[4096],table[4096],error[128];kb_runtime_content content;size_t i;for(i=0;i<sizeof required/sizeof required[0];++i){FILE*f;if(!kb_data_path(required[i],path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",required[i]);return 1;}fclose(f);}if(!kb_data_path("content/render-assets-v1.json",path,sizeof path)||!kb_render_assets_v1_load(path)){fputs("asset-check: invalid render asset manifest\n",stderr);return 1;}for(i=0;i<kb_audio_runtime_cue_count;++i){FILE*f;const char*asset=kb_audio_runtime_cues[i].relative_path;if(!asset||!kb_data_path(asset,path,sizeof path)||(f=fopen(path,"rb"))==NULL){fprintf(stderr,"asset-check: missing %s\n",asset?asset:"audio cue");return 1;}fclose(f);}{kilix_game_audio audio;kilix_game_audio_options ao;char root[4096]={0},aerr[160]={0};memset(&audio,0,sizeof audio);kilix_game_audio_options_init(&ao);ao.cue_count=KB_AUDIO_CUE_COUNT;if(kb_data_root(root,sizeof root))ao.data.local_root=root;ao.data.environment_variable="KILIX_BILLIARDS_DATA_DIR";ao.cues=kb_audio_runtime_cues;ao.cue_spec_count=kb_audio_runtime_cue_count;ao.mixer=kb_audio_runtime_mixer_options();ao.mixer.offline=true;bool loaded=kilix_game_audio_init(&audio,&ao,aerr,sizeof aerr)&&kb_audio_runtime_bank_complete(&audio);size_t got=audio.loaded_variants;kilix_game_audio_shutdown(&audio);if(!loaded){fprintf(stderr,"asset-check: audio bank loaded %zu of %zu cues %s\n",got,kb_audio_runtime_cue_count,aerr);return 1;}}for(unsigned v=1u;v<KB_PHYSICS_PROFILE_VERSION;++v){kb_runtime_content legacy;if(!runtime_content_version(v,&legacy)||kb_physics_profile_canonical_version(&legacy.physics)!=v){fprintf(stderr,"asset-check: invalid physics-v%u content\n",v);return 1;}}if(!content_paths(physics,rules,table)||!kb_runtime_content_load_canonical(physics,rules,table,&content,error,sizeof error)||kb_physics_profile_canonical_version(&content.physics)!=KB_PHYSICS_PROFILE_VERSION){fprintf(stderr,"asset-check: invalid runtime content: %s\n",error);return 1;}printf("asset-check files=%zu physics=%016" PRIx64 " rules-manifest=%016" PRIx64 " table-manifest=%016" PRIx64 " compatibility=%016" PRIx64 " status=ok\n",sizeof required/sizeof required[0]+kb_audio_runtime_cue_count,kb_physics_profile_hash(&content.physics),content.rules_id,content.table_id,content.compatibility_id);return 0;}
 
 static bool runtime_content_version(unsigned version,kb_runtime_content*out)
@@ -248,6 +267,7 @@ int kb_app_run(const kb_options *options) {
     case KB_RUN_PROFILE_CHECK:return profile_check(options->input_path);
     case KB_RUN_SIMULATE_SHOT:return simulate_shot(options->input_path,options->command_text);
     case KB_RUN_VERIFY_REPLAY:return verify_replay(options->input_path);
+    case KB_RUN_EXPORT_REPLAY:return export_replay(options->output_path);
     case KB_RUN_ASSET_CHECK:return asset_check();
     case KB_RUN_SCREENSHOT:{kb_runtime_content content;if(!runtime_content(&content))return 1;
         return kb_screenshot_run(options->output_path,options->scene_id,options->width,options->height,

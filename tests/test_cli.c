@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdint.h>
+#include <string.h>
 
 int main(void) {
     kb_options o;
@@ -46,6 +47,10 @@ int main(void) {
     assert(kb_parse_options(5,render,&o)&&o.mode==KB_RUN_RENDER_TEST&&
            o.backend==KB_BACKEND_SCALAR&&o.scene_id==render[3]);
     assert(!kb_parse_options(5,render_bad,&o));
+    {char *exp[]={(char*)"kilix-billiards",(char*)"--export-replay",(char*)"out.kbgr"};
+     char *exp_bad[]={(char*)"kilix-billiards",(char*)"--export-replay",(char*)""};
+     assert(kb_parse_options(3,exp,&o)&&o.mode==KB_RUN_EXPORT_REPLAY&&strcmp(o.output_path,"out.kbgr")==0);
+     assert(!kb_parse_options(3,exp_bad,&o));}
     assert(kb_parse_options(5,render_gl,&o)&&o.mode==KB_RUN_RENDER_TEST&&o.backend==KB_BACKEND_OPENGL);
     return 0;
 }

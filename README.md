@@ -32,7 +32,9 @@ the Kitty graphics protocol.
 - **Aiming aids**: a ghost ball and predicted object-ball and cue-ball paths,
   trimmed down automatically against stronger opponents.
 - **Instant replay** of the last shot, a smooth follow camera, an overhead
-  view and an attract-mode demo on the title screen.
+  view and an attract-mode demo on the title screen. Every 8-ball and 9-ball
+  game is also saved as a whole-game replay that `--export-replay` copies out
+  and `--verify-replay` replays bit for bit.
 - **Sound**: synthesized cue strikes that follow the shot's power, ball clicks
   and cushion thuds scaled by impact, pockets with the ball running down the
   return, rolling on the cloth, the break, racking, applause, UI sounds, a

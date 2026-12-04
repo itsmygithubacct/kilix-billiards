@@ -362,6 +362,117 @@ static void default_cue_position(kb_play *p)
     p->place_y = y;
 }
 
+/* --- whole-game replay ---------------------------------------------------- */
+
+static bool ball_same(const kb_ball *a, const kb_ball *b)
+{
+    return a->id == b->id && a->kind == b->kind && a->active == b->active && a->pocketed == b->pocketed &&
+           a->position.x == b->position.x && a->position.y == b->position.y && a->position.z == b->position.z &&
+           a->linear_velocity.x == b->linear_velocity.x && a->linear_velocity.y == b->linear_velocity.y &&
+           a->linear_velocity.z == b->linear_velocity.z && a->angular_velocity.x == b->angular_velocity.x &&
+           a->angular_velocity.y == b->angular_velocity.y && a->angular_velocity.z == b->angular_velocity.z &&
+           a->orientation.x == b->orientation.x && a->orientation.y == b->orientation.y &&
+           a->orientation.z == b->orientation.z && a->orientation.w == b->orientation.w &&
+           a->sleep_ticks == b->sleep_ticks;
+}
+
+static void save_record(kb_session *s)
+{
+    static uint8_t bytes[KB_GAME_RECORD_MAX_SIZE];
+    size_t n = 0;
+    if (s->opt.persist && s->storage_open && kb_game_record_encode(&s->record, bytes, sizeof bytes, &n))
+        (void)kb_storage_save_record(&s->storage, bytes, n);
+}
+
+/* Starts recording a fresh 8-ball or 9-ball rack. */
+static void record_begin(kb_session *s)
+{
+    kb_play *p = &s->play;
+    p->recording = !p->attract && p->challenge < 0 && p->type != KB_GAME_PRACTICE &&
+                   kb_game_record_begin(&s->record, p->type, p->seed, p->state.player, &p->world.profile);
+    p->record_cue = p->world.balls[0];
+}
+
+/* Called once a strike has been made; p->replay_start holds the world just
+ * before it. */
+static void record_fire(kb_session *s)
+{
+    kb_play *p = &s->play;
+    if (!p->recording) return;
+    const kb_strike_params *sp = &p->strike;
+    const kb_ball *cue = &p->replay_start.balls[0];
+    kb_game_record_shot *x = &p->record_shot;
+    memset(x, 0, sizeof *x);
+    x->angle = sp->angle;
+    x->power = sp->power;
+    x->tip_x = sp->tip_x;
+    x->tip_y = sp->tip_y;
+    x->elevation = sp->elevation;
+    x->is_break = p->rec.is_break;
+    x->called_pocket = p->rec.called_pocket;
+    x->placed = !ball_same(cue, &p->record_cue);
+    if (x->placed) {
+        x->cue_x = cue->position.x;
+        x->cue_y = cue->position.y;
+    }
+    p->record_tick = p->replay_start.tick;
+}
+
+/* Called after the shot is resolved and any ball re-spotted. */
+static void record_resolve(kb_session *s, const kb_pool_result *r)
+{
+    kb_play *p = &s->play;
+    if (!p->recording) return;
+    kb_game_record_shot *x = &p->record_shot;
+    uint64_t ticks = p->world.tick - p->record_tick;
+    x->ticks = ticks > UINT32_MAX ? UINT32_MAX : (uint32_t)ticks;
+    x->foul = (uint8_t)r->foul;
+    x->continue_turn = r->continue_turn;
+    x->game_over = r->game_over;
+    x->winner = r->winner;
+    x->scored = r->scored;
+    x->state_hash = kb_game_record_state_hash(&p->world, &p->state);
+    p->recording = kb_game_record_add(&s->record, x);
+    p->record_cue = p->world.balls[0];
+    if (p->recording) save_record(s);
+}
+
+static bool pool_state_same(const kb_pool_state *a, const kb_pool_state *b)
+{
+    return a->type == b->type && a->phase == b->phase && a->player == b->player && a->players == b->players &&
+           a->group[0] == b->group[0] && a->group[1] == b->group[1] && a->kitchen == b->kitchen &&
+           a->fouls[0] == b->fouls[0] && a->fouls[1] == b->fouls[1] && a->winner == b->winner &&
+           a->shot_number == b->shot_number && a->visits[0] == b->visits[0] && a->visits[1] == b->visits[1] &&
+           a->pocketed == b->pocketed;
+}
+
+/* A resumed game keeps recording when the stored replay of it reproduces the
+ * save exactly; the replayed world (spin, orientation and all) is then used
+ * instead of the positions-only restore. */
+static void record_resume(kb_session *s, const kb_game_save *g)
+{
+    static uint8_t bytes[KB_GAME_RECORD_MAX_SIZE];
+    static kb_physics_world w;
+    kb_play *p = &s->play;
+    kb_pool_state st;
+    size_t n = 0;
+    p->recording = false;
+    if (!s->opt.persist || !s->storage_open || !kb_storage_load_record(&s->storage, bytes, sizeof bytes, &n) ||
+        !kb_game_record_decode(bytes, n, &s->record) || kb_game_record_finished(&s->record) ||
+        s->record.rack_seed != g->seed || s->record.type != (uint8_t)g->state.type ||
+        !kb_game_record_verify(&s->record, &p->world.profile, &w, &st, NULL) || !pool_state_same(&st, &g->state))
+        return;
+    for (uint8_t i = 0; i < KB_MAX_BALLS; ++i) {
+        bool on = w.balls[i].active && !w.balls[i].pocketed;
+        if (on != g->balls[i].active || (on && (w.balls[i].position.x != g->balls[i].x ||
+                                                 w.balls[i].position.y != g->balls[i].y)))
+            return;
+    }
+    p->world = w;
+    p->recording = true;
+    p->record_cue = w.balls[0];
+}
+
 static void start_play(kb_session *s, kb_game_type type, bool cpu_opponent, kb_ai_level level, int challenge,
                        bool attract)
 {
@@ -392,6 +503,7 @@ static void start_play(kb_session *s, kb_game_type type, bool cpu_opponent, kb_a
         kb_pool_rack(&p->world, type, p->seed);
         p->state.player = breaker;
         cue(s, KB_AUDIO_CUE_RACK, attract ? 450 : 800);
+        record_begin(s);
     }
     s->flash_count = 0;
     s->cam.yaw_offset = 0;
@@ -442,6 +554,7 @@ static void resume_saved(kb_session *s)
     kb_physics_profile profile = s->content.physics;
     kb_physics_world_init(&p->world, &profile);
     kb_game_save_restore(g, &p->world);
+    record_resume(s, g);
     if (p->state.phase == KB_POOL_BALL_IN_HAND || !p->world.balls[0].active) {
         if (p->state.phase != KB_POOL_BREAK) p->state.phase = KB_POOL_BALL_IN_HAND;
         default_cue_position(p);
@@ -534,6 +647,7 @@ static void fire(kb_session *s)
         return;
     }
     kb_audio_runtime_add_strike(&s->aframe, &p->world, p->state.phase == KB_POOL_BREAK);
+    record_fire(s);
     p->phase = KB_TURN_MOVING;
     p->phase_t = 0;
     p->accum = 0;
@@ -664,6 +778,7 @@ static void resolve_shot(kb_session *s)
     if (was_break && p->power > 0.6) p->power = 0.5;
     p->have_replay = true;
     if (r.respot_ball != KB_POOL_NO_BALL) (void)kb_pool_spot_ball(&p->world, r.respot_ball);
+    record_resolve(s, &r);
     unsigned scored = popcount16(r.scored);
     unsigned down = popcount16(p->rec.pocketed);
     if (!p->attract) {
@@ -2250,4 +2365,9 @@ bool kb_session_busy(const kb_session *s)
     return p->active && (p->phase == KB_TURN_MOVING || p->phase == KB_TURN_THINK || p->phase == KB_TURN_STROKE ||
                          p->phase == KB_TURN_CPU_AIM || p->phase == KB_TURN_CPU_PLACE || p->phase == KB_TURN_SETTLE ||
                          p->replaying);
+}
+
+const kb_game_record *kb_session_game_record(const kb_session *s)
+{
+    return s && s->play.active && s->play.recording && s->record.count > 0 ? &s->record : NULL;
 }

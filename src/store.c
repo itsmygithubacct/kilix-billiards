@@ -306,7 +306,8 @@ bool kb_game_save_from_legacy(const uint8_t *src, size_t size, const kb_runtime_
 
 /* --- stores ------------------------------------------------------------- */
 
-static bool open_one(kilixstate_store *store, const char *base, const char *file, size_t max)
+static bool open_format(kilixstate_store *store, const char *base, const char *file, size_t max,
+                        kilixstate_format format)
 {
     kilixstate_options o;
     kilixstate_options_init(&o);
@@ -314,8 +315,13 @@ static bool open_one(kilixstate_store *store, const char *base, const char *file
     o.filename = file;
     o.base_directory = base;
     o.max_payload = max;
-    o.format = KILIXSTATE_FORMAT_CRC32;
+    o.format = format;
     return kilixstate_store_init(store, &o) == KILIXSTATE_OK;
+}
+
+static bool open_one(kilixstate_store *store, const char *base, const char *file, size_t max)
+{
+    return open_format(store, base, file, max, KILIXSTATE_FORMAT_CRC32);
 }
 
 void kb_storage_open(kb_storage *st, const char *base)
@@ -326,6 +332,7 @@ void kb_storage_open(kb_storage *st, const char *base)
     st->stats_ok = open_one(&st->stats, base, "statistics.kbst", KB_STATS_ENCODED_SIZE);
     st->game_ok = open_one(&st->game, base, "game.kbsv", KB_GAME_SAVE_MAX_SIZE);
     st->legacy_match_ok = kb_match_store_open(&st->legacy_match, base) == KILIXSTATE_OK;
+    st->record_ok = open_format(&st->record, base, "last-game.kbgr", KB_GAME_RECORD_MAX_SIZE, KILIXSTATE_FORMAT_RAW);
 }
 
 void kb_storage_close(kb_storage *st)
@@ -335,6 +342,7 @@ void kb_storage_close(kb_storage *st)
     if (st->stats_ok) kilixstate_store_close(&st->stats);
     if (st->game_ok) kilixstate_store_close(&st->game);
     if (st->legacy_match_ok) kilixstate_store_close(&st->legacy_match);
+    if (st->record_ok) kilixstate_store_close(&st->record);
     memset(st, 0, sizeof *st);
 }
 
@@ -415,4 +423,19 @@ bool kb_storage_clear_game(kb_storage *st)
     if (!st->game_ok) return false;
     kilixstate_result r = kilixstate_remove(&st->game);
     return r == KILIXSTATE_OK || r == KILIXSTATE_NOT_FOUND;
+}
+
+bool kb_storage_save_record(kb_storage *st, const uint8_t *bytes, size_t size)
+{
+    return st->record_ok && bytes && size && kilixstate_save(&st->record, bytes, size) == KILIXSTATE_OK;
+}
+
+bool kb_storage_load_record(kb_storage *st, uint8_t *bytes, size_t cap, size_t *size)
+{
+    return load(&st->record, st->record_ok, bytes, cap, size) == KILIXSTATE_OK;
+}
+
+bool kb_storage_record_path(const kb_storage *st, char *path, size_t cap)
+{
+    return st->record_ok && kilixstate_store_path(&st->record, path, cap) == KILIXSTATE_OK;
 }

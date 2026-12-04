@@ -12,6 +12,7 @@
 #include "kb_actions.h"
 #include "kb_canvas.h"
 #include "kb_content.h"
+#include "kb_game_record.h"
 #include "kb_notice.h"
 #include "kb_pool.h"
 #include "kb_scene.h"
@@ -122,6 +123,10 @@ typedef enum kb_session_screen_id {
 kb_session_screen_id kb_session_screen(const kb_session *session);
 const kb_pool_state *kb_session_pool(const kb_session *session);
 const kb_physics_world *kb_session_world(const kb_session *session);
+/* The whole-game replay of the current or just-finished 8-ball or 9-ball
+ * game, or NULL when it is not being recorded (practice, trick shots, the
+ * attract demo, or a resumed game whose replay could not be continued). */
+const kb_game_record *kb_session_game_record(const kb_session *session);
 bool kb_session_busy(const kb_session *session); /* balls moving or CPU thinking */
 
 #endif
