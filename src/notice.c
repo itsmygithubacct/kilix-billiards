@@ -41,4 +41,4 @@ bool kb_notice_valid(const kb_notice*n)
 
 bool kb_notice_audio_diagnostics_changed(uint64_t ob,uint64_t pb,uint64_t lb,
  uint64_t oa,uint64_t pa,uint64_t la)
-{return oa>ob||pa>pb||la>lb;}
+{(void)ob;(void)oa;return pa>pb||la>lb;}

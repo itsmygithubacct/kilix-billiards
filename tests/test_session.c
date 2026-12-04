@@ -5,13 +5,16 @@
 #include "kb_game.h"
 #include "kb_persist.h"
 #include "kb_session.h"
+#include "kb_session_internal.h"
 #include "kb_store.h"
 
 #include <assert.h>
+#include <math.h>
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #define W 960u
@@ -50,6 +53,17 @@ static void key(kb_session *s, uint32_t k)
     in.kind = KB_INPUT_KEY;
     in.key = k;
     in.pressed = true;
+    kb_session_input(s, &in);
+}
+
+static void key_event(kb_session *s, uint32_t k, bool pressed, bool repeat)
+{
+    kb_input in;
+    memset(&in, 0, sizeof in);
+    in.kind = KB_INPUT_KEY;
+    in.key = k;
+    in.pressed = pressed;
+    in.repeat = repeat;
     kb_session_input(s, &in);
 }
 
@@ -390,6 +404,120 @@ static void test_practice_and_challenge(void)
     kb_session_destroy(s);
 }
 
+/* Held keys move aim and power smoothly where releases are reported; a tap is
+ * still one fine step; Space fast-forwards, then skips; the CPU can be hurried. */
+static void test_responsiveness(void)
+{
+    kb_session *s = make(NULL, KB_LAUNCH_PRACTICE);
+    kb_play *p = &s->play;
+    settle(s, 2.0);
+    assert(p->phase == KB_TURN_AIM);
+
+    /* Without release events a press is one step and nothing more. */
+    double a0 = p->aim;
+    key(s, KB_KEY_LEFT);
+    double tap = p->aim - a0;
+    assert(tap > 0.004 && tap < 0.005);
+    run(s, 1.0);
+    assert(p->aim - a0 == tap);
+
+    /* A terminal that reports releases: hold to sweep, release to stop. */
+    key_event(s, KB_KEY_ENTER, false, false);
+    assert(s->releases_seen);
+    a0 = p->aim;
+    key_event(s, KB_KEY_LEFT, true, false);
+    run(s, 0.1);
+    assert(fabs(p->aim - a0 - 0.0045) < 1e-9); /* still just the tap */
+    for (int i = 0; i < 30; ++i) {
+        key_event(s, KB_KEY_LEFT, true, true); /* auto-repeat keeps the hold alive */
+        run(s, 1.0 / 30.0);
+    }
+    double swept = p->aim - a0;
+    assert(swept > 0.12 && swept < 1.2);
+    key_event(s, KB_KEY_LEFT, false, false);
+    double stopped = p->aim;
+    run(s, 0.5);
+    assert(p->aim == stopped);
+
+    /* A hold whose release is lost ends by itself. */
+    key_event(s, KB_KEY_RIGHT, true, false);
+    run(s, 2.0);
+    double after = p->aim;
+    run(s, 0.5);
+    assert(p->aim == after && after < stopped);
+
+    /* Power: hold up, then down. */
+    p->power = 0.5;
+    double pw = p->power;
+    key_event(s, KB_KEY_UP, true, false);
+    run(s, 0.6);
+    key_event(s, KB_KEY_UP, false, false);
+    assert(p->power > pw + 0.1);
+    pw = p->power;
+    key_event(s, KB_KEY_DOWN, true, false);
+    run(s, 0.6);
+    key_event(s, KB_KEY_DOWN, false, false);
+    assert(p->power < pw - 0.1);
+
+    /* Shoot, fast-forward, skip: the shot resolves within a couple of updates. */
+    p->power = 1.0;
+    key(s, KB_KEY_SPACE);
+    run(s, 0.4);
+    assert(p->phase == KB_TURN_MOVING);
+    key(s, KB_KEY_SPACE);
+    assert(p->fast && !p->skip);
+    key(s, KB_KEY_SPACE);
+    assert(p->skip);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    assert(kb_session_update(s, 1.0 / 60.0));
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    printf("skip resolved the break in %.1f ms\n", (double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) / 1e6);
+    assert(p->phase != KB_TURN_MOVING);
+    assert(kb_session_pool(s)->shot_number == 1);
+    kb_session_destroy(s);
+
+    /* The CPU's turn: Space hurries it along. */
+    kb_session_options o;
+    kb_session_options_default(&o);
+    o.audio = false;
+    o.persist = false;
+    o.launch = KB_LAUNCH_NEW_GAME;
+    o.opponent = 0;
+    o.difficulty = KB_AI_ROOKIE;
+    o.seed = 7;
+    s = kb_session_create(&o);
+    p = &s->play;
+    double hurried = -1;
+    for (int turn = 0; turn < 20 && hurried < 0; ++turn) {
+        settle(s, 60.0);
+        if (kb_session_screen(s) != KB_SCREEN_GAME) break;
+        if (p->phase == KB_TURN_PLACE) {
+            key(s, KB_KEY_ENTER);
+            run(s, 0.1);
+        }
+        key(s, KB_KEY_SPACE);
+        /* wait for the CPU to take over, then hurry it */
+        for (double t = 0; t < 30 && p->phase != KB_TURN_THINK; t += 1.0 / 60.0) {
+            assert(kb_session_update(s, 1.0 / 60.0));
+            if (kb_session_screen(s) != KB_SCREEN_GAME || (p->phase == KB_TURN_AIM && !p->cpu[p->state.player])) break;
+        }
+        if (p->phase != KB_TURN_THINK) continue;
+        uint32_t shot = kb_session_pool(s)->shot_number;
+        key(s, KB_KEY_SPACE);
+        assert(p->hurry);
+        double t = 0;
+        while (kb_session_pool(s)->shot_number == shot && p->phase != KB_TURN_MOVING && t < 10) {
+            assert(kb_session_update(s, 1.0 / 60.0));
+            t += 1.0 / 60.0;
+        }
+        hurried = t;
+    }
+    printf("responsiveness ok (hurried CPU shot after %.2f s)\n", hurried);
+    assert(hurried >= 0 && hurried < 1.0);
+    kb_session_destroy(s);
+}
+
 static void test_actions(void)
 {
     kb_input in;
@@ -409,6 +537,7 @@ int main(void)
     test_match_vs_cpu();
     test_resume();
     test_practice_and_challenge();
+    test_responsiveness();
     printf("test_session: ok\n");
     return 0;
 }

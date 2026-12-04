@@ -36,10 +36,9 @@ static void translate_event(kb_session *session, const kb_gpu_event *ev)
     in.y = ev->surface_y;
     switch (ev->kind) {
     case KB_GPU_EVENT_KEY:
-        if (!ev->pressed) return;
         in.kind = KB_INPUT_KEY;
         in.key = kb_shell_key_from_gpu(ev->key);
-        in.pressed = true;
+        in.pressed = ev->pressed;
         in.repeat = ev->repeat;
         in.shift = ev->shift;
         if (!in.key) return;
@@ -136,8 +135,7 @@ int kb_gpu_run_session(const struct kb_session_options *options)
                                           KB_INPUT_EVENT_CAPACITY - count);
         for (size_t i = 0; i < count; ++i) {
             kb_input in;
-            if (actions[i].phase == KITTYIN_ACTION_RELEASE) continue;
-            if (kb_session_action_input((kb_action)actions[i].action, true,
+            if (kb_session_action_input((kb_action)actions[i].action, actions[i].phase != KITTYIN_ACTION_RELEASE,
                                         actions[i].phase == KITTYIN_ACTION_REPEAT, &in))
                 kb_session_input(session, &in);
         }

@@ -117,7 +117,7 @@ static kb_session *script(const kb_runtime_content *c, const char *id)
             key(s, KB_KEY_SPACE);
             for (int i = 0; i < 6000 && p->shot_number == before; ++i) (void)kb_session_update(s, 1.0 / 60.0);
         }
-        run(s, 2.2);
+        run(s, 1.1);
     } else if (!strcmp(id, "place")) {
         s = make(c, KB_LAUNCH_PRACTICE, -1, -1, -1);
         play_some(s, 1);

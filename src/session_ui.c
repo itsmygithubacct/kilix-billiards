@@ -301,7 +301,7 @@ static void draw_settings(ui *g)
 static const char *help_titles[] = {"Controls", "Mouse and Gamepad", "8-Ball Rules", "9-Ball Rules", "Aiming and Spin"};
 static const char *help_text[][14] = {
     {"LEFT / RIGHT or A / D   aim (hold to speed up)", "SHIFT + aim or F   fine aim",
-     "UP / DOWN   set power", "SPACE or ENTER   shoot", "I J K L   cue tip (spin), U centres it",
+     "UP / DOWN   set power", "SPACE or ENTER   shoot, then fast forward / skip", "I J K L   cue tip (spin), U centres it",
      "[  ]   choose the pocket for the 8", "TAB or O   overhead view", "C V   orbit,  W S   tilt,  - =   zoom",
      "G   aim assist level", "R   instant replay of the last shot", "M   move the cue ball (break, practice)",
      "N   new rack (practice)    BACKSPACE   undo (practice)", "ESC or P   pause menu    H   this help", NULL},
@@ -687,8 +687,11 @@ static void draw_hud(ui *g)
         float tw = text_w(g, 17, msg) + 40 * u;
         kb_canvas_fill_round_rect(g->c, (g->w - tw) * 0.5f, g->h - 74 * u, tw, 40 * u, 10 * u, kb_rgba(10, 12, 16, 190));
         text(g, g->w * 0.5f - text_w(g, 17, msg) * 0.5f, g->h - 47 * u, 17, C_TEXT, KB_ALIGN_LEFT, msg);
-    } else if (p->phase == KB_TURN_MOVING && !p->fast && human) {
-        text(g, g->w * 0.5f, g->h - 30 * u, 13, C_DIM, KB_ALIGN_CENTER, "SPACE  fast forward");
+        if (!p->attract && !p->hurry && (!p->cpu[0] || !p->cpu[1]))
+            text(g, g->w * 0.5f, g->h - 20 * u, 13, C_DIM, KB_ALIGN_CENTER, "SPACE  hurry up");
+    } else if (p->phase == KB_TURN_MOVING && !p->skip && !p->attract) {
+        text(g, g->w * 0.5f, g->h - 30 * u, 13, C_DIM, KB_ALIGN_CENTER,
+             p->fast ? "SPACE  skip to the end" : "SPACE  fast forward");
     }
     draw_banner(g);
 }

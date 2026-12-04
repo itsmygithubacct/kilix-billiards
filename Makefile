@@ -64,7 +64,7 @@ OBJ = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRC))
 DEP = $(OBJ:.o=.d)
 TEST_SRC = $(wildcard tests/test_*.c)
 TEST_BINS = $(patsubst tests/%.c,$(BUILD_DIR)/tests/%,$(TEST_SRC))
-TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
+TEST_FAST_NAMES = test_actions test_canvas test_audio test_audio_assets test_audio_runtime test_camera test_cli test_content test_controller test_game test_input_adapter test_notice \
 	test_paths test_persist test_pointer test_profile test_ui
 TEST_PHYSICS_NAMES = test_physics test_performance test_break
 TEST_RULES_NAMES = test_rules test_scenarios test_pool test_session
@@ -87,7 +87,7 @@ INSTALL_STAGE = $(abspath $(BUILD_DIR)/install-root)
 AUDIO_GENERATOR = $(BUILD_DIR)/tools/generate_audio
 AUDIO_NAMES = break ball-contact cushion pocket foul win cue-soft cue-medium cue-hard \
 	ball-contact-soft ball-contact-medium ball-contact-hard cushion-soft cushion-medium cushion-hard scratch turn loss \
-	ui-move ui-confirm ambience music ui-back title-music match-music
+	ui-move ui-confirm ambience music ui-back title-music match-music roll rack applause power-tick
 AUDIO_ASSETS = $(addprefix assets/audio/,$(addsuffix .wav,$(AUDIO_NAMES)))
 GRAPHICS_NAMES = felt wood cue room floor title emblem
 GRAPHICS_ASSETS = $(addprefix assets/graphics/,$(addsuffix .png,$(GRAPHICS_NAMES)))
@@ -150,7 +150,7 @@ $(KILIX_RENDER_3D_GL_LIB):
 
 $(AUDIO_GENERATOR): tools/generate_audio.c src/audio.c include/kb_audio.h
 	@mkdir -p $(@D)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -o $@ tools/generate_audio.c src/audio.c $(LDLIBS)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -ffp-contract=off $(LDFLAGS) -o $@ tools/generate_audio.c src/audio.c $(LDLIBS)
 
 generate-audio: $(AUDIO_GENERATOR)
 	$(INSTALL) -d assets/audio

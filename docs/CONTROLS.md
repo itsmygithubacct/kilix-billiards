@@ -22,10 +22,11 @@ input. Any key returns to the menu.
 
 | Key | Action |
 | --- | --- |
-| Left / Right or `A` / `D` | Aim (hold to speed up) |
+| Left / Right or `A` / `D` | Aim: tap for one fine step, hold to sweep (speeds up the longer you hold) |
 | Shift + aim, or `F` | Fine aim |
-| Up / Down | Set power |
-| Space or Enter | Shoot |
+| Up / Down | Set power (tap or hold; a soft tick marks every tenth) |
+| Space or Enter | Shoot; while the balls roll, press once to fast-forward and again to skip to where they stop |
+| Space or Enter (CPU's turn) | Hurry the computer along |
 | `I` / `K` | Strike high (follow) / low (draw) |
 | `J` / `L` | Left / right side spin |
 | `U` | Centre the cue tip |
@@ -46,8 +47,8 @@ input. Any key returns to the menu.
 
 ### Ball in hand
 
-Move the cue ball with the arrow keys (or drag it with the mouse) and press
-Enter to place it. The ring around it turns red when the spot is not legal:
+Move the cue ball with the arrow keys (hold to glide, or drag it with the
+mouse) and press Enter to place it. The ring around it turns red when the spot is not legal:
 overlapping another ball, off the table, or outside the kitchen after a
 scratch on the break.
 
@@ -99,3 +100,10 @@ throw still change the result.
 
 In the terminal, keep the game pane focused. The game restores every terminal
 mode it changed when it exits.
+
+## Held keys
+
+In Kilix, kitty and the native window, which report key releases, held aim,
+power and placement keys move smoothly from the next frame on and stop the
+moment you let go. Terminals that only send key repeats fall back to stepping
+on each repeat.

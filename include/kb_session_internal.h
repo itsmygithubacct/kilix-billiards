@@ -51,6 +51,8 @@ typedef struct kb_strike_params {
     bool is_break;
 } kb_strike_params;
 
+enum { KB_HELD_LEFT = 0, KB_HELD_RIGHT, KB_HELD_UP, KB_HELD_DOWN, KB_HELD_COUNT };
+
 typedef struct kb_play {
     bool active;
     bool attract;
@@ -84,7 +86,9 @@ typedef struct kb_play {
     double from_place[2];
     kb_strike_params strike;
     double accum;
-    bool fast;
+    bool fast;              /* fast-forward the moving balls */
+    bool hurry;             /* the player asked the CPU to get on with it */
+    bool skip;              /* run the moving balls straight to rest */
 
     uint32_t shots[2], pots[2], fouls[2], run[2], best_run[2];
     unsigned challenge_shots, challenge_attempts;
@@ -151,8 +155,18 @@ struct kb_session {
     int flash_count;
     kb_notice notice;
 
+    /* Held keys, driven continuously where the front-end reports releases. */
+    struct {
+        bool down, fine;
+        double since, last;
+    } held[KB_HELD_COUNT];
+    bool releases_seen;
+
     kilix_game_audio audio;
     bool audio_ready;
+    int roll_voice;
+    double roll_level;
+    int power_step;
     kb_audio_frame aframe;
     int music;
     kb_audio_runtime_diagnostics adiag;

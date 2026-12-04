@@ -37,8 +37,9 @@ typedef struct kb_live_game {
 } kb_live_game;
 
 /* Frame-time budget for the software 3D pass. */
-#define RENDER_BUDGET_S 0.040
-#define MIN_SCALE 0.45
+#define RENDER_BUDGET_S 0.030
+#define MIN_SCALE 0.35
+#define START_SCALE 0.6 /* begin modest and grow: a busy machine never waits on a full-size first frame */
 #define MAX_PIXELS 1400000.0
 
 static double now_s(void)
@@ -112,7 +113,7 @@ static bool live_resize(kb_live_game *game, unsigned width, unsigned height)
     game->color = color;
     game->small = small;
     game->depth = depth;
-    if (game->scale <= 0) game->scale = 1.0;
+    if (game->scale <= 0) game->scale = START_SCALE;
     double cap = sqrt(MAX_PIXELS / (double)count);
     if (game->scale > cap) game->scale = cap;
     game->overlay = overlay;
@@ -185,9 +186,16 @@ static void live_event(kilix_game_host *host, void *user, const kittyin_event *e
     }
     if (event->kind != KITTYIN_EVENT_KEY) return;
     const kittykb_event *key = &event->data.key;
-    if (key->action == KITTYKB_ACTION_RELEASE) return;
-    if (key->action != KITTYKB_ACTION_PRESS && key->action != KITTYKB_ACTION_REPEAT) return;
+    if (key->action != KITTYKB_ACTION_PRESS && key->action != KITTYKB_ACTION_REPEAT &&
+        key->action != KITTYKB_ACTION_RELEASE)
+        return;
     in.kind = KB_INPUT_KEY;
+    if (key->action == KITTYKB_ACTION_RELEASE) {
+        /* releases let held aim and power keys move smoothly */
+        in.key = kb_shell_key_from_terminal(key->key);
+        if (in.key) feed(game, &in);
+        return;
+    }
     in.pressed = true;
     in.repeat = key->action == KITTYKB_ACTION_REPEAT;
     in.shift = (key->modifiers & KITTYKB_MOD_SHIFT) != 0;
@@ -213,8 +221,8 @@ static bool live_step(kilix_game_host *host, void *user, double step_seconds)
                                       actions + count, KB_INPUT_EVENT_CAPACITY - count);
     for (size_t i = 0; i < count; ++i) {
         kb_input in;
-        if (actions[i].phase == KITTYIN_ACTION_RELEASE) continue;
-        if (kb_session_action_input((kb_action)actions[i].action, true, actions[i].phase == KITTYIN_ACTION_REPEAT, &in))
+        bool pressed = actions[i].phase != KITTYIN_ACTION_RELEASE;
+        if (kb_session_action_input((kb_action)actions[i].action, pressed, actions[i].phase == KITTYIN_ACTION_REPEAT, &in))
             feed(game, &in);
     }
     if (!kb_session_update(game->session, step_seconds)) return false;
@@ -246,7 +254,8 @@ static bool live_render(kilix_game_host *host, void *user, double alpha)
         /* Steer the pixel count toward the budget, gently. */
         double want = game->scale * sqrt(RENDER_BUDGET_S / fmax(spent, 1e-3));
         want = fmax(MIN_SCALE, fmin(max_scale, want));
-        game->scale += (want - game->scale) * 0.25;
+        /* drop at once when a frame is far over budget, grow back gently */
+        game->scale += (want - game->scale) * (spent > 2.0 * RENDER_BUDGET_S ? 1.0 : 0.25);
     }
     upscale(game->small, rw3, rh3, game->color, game->width, game->height);
     kb_canvas_composite(game->color, (int)game->width, (int)game->height, &game->overlay);
@@ -298,7 +307,9 @@ int kb_terminal_run_session(const struct kb_session_options *options)
     game.content = *options->content;
     kilix_game_host_options_init(&ho);
     ho.clock.step_ns = INT64_C(1000000000) / KB_PHYSICS_HZ;
-    ho.clock.max_steps_per_frame = 16;
+    /* Up to 0.15 s of simulation per frame, so a slow frame never puts the
+     * balls into slow motion. */
+    ho.clock.max_steps_per_frame = 36;
     ho.terminal.framebuffer.min_width = 64;
     ho.terminal.framebuffer.min_height = 64;
     ho.terminal.framebuffer.max_width = 4096;

@@ -33,8 +33,10 @@ the Kitty graphics protocol.
   trimmed down automatically against stronger opponents.
 - **Instant replay** of the last shot, a smooth follow camera, an overhead
   view and an attract-mode demo on the title screen.
-- **Sound**: synthesized cue strikes, ball contacts, cushions, pockets and
-  music.
+- **Sound**: synthesized cue strikes that follow the shot's power, ball clicks
+  and cushion thuds scaled by impact, pockets with the ball running down the
+  return, rolling on the cloth, the break, racking, applause, UI sounds, a
+  pool-hall room tone, and swing title and match music.
 - **Saves**: settings, statistics, trick-shot stars and the game in progress
   are kept between sessions ([docs/SAVES.md](docs/SAVES.md)).
 - **Keyboard, mouse and gamepad** ([docs/CONTROLS.md](docs/CONTROLS.md)).
@@ -113,7 +115,7 @@ Environment variables:
 | --- | --- |
 | Left / Right | Aim (hold Shift for fine aim) |
 | Up / Down | Power |
-| Space or Enter | Shoot |
+| Space or Enter | Shoot; while the balls roll, fast-forward, then skip |
 | I J K L | Spin; U centres it |
 | `[` `]` | Pick the pocket for the 8 |
 | Tab | Overhead view |

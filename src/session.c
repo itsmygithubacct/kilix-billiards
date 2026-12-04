@@ -12,6 +12,14 @@
 #define PI 3.14159265358979323846
 #define STEP (1.0 / (double)KB_PHYSICS_HZ)
 #define ATTRACT_IDLE 30.0
+#define STROKE_SECONDS 0.35   /* cue wind-up before the strike */
+#define SETTLE_SECONDS 0.35   /* pause after the balls stop */
+/* Held keys: a tap moves one step; holding past HOLD_DELAY moves smoothly,
+ * accelerating over HOLD_RAMP seconds.  HOLD_LOST ends a hold whose release
+ * never arrived (focus change, a dropped event). */
+#define HOLD_DELAY 0.14
+#define HOLD_RAMP 1.1
+#define HOLD_LOST 1.2
 
 static const uint32_t cloth_colors[KB_CLOTH_COUNT][3] = {
     {26, 112, 68}, {28, 84, 140}, {120, 30, 42}, {60, 72, 84}};
@@ -78,7 +86,8 @@ static void apply_audio(kb_session *s)
     if (!s->audio_ready) return;
     const kb_prefs *p = &s->prefs;
     float fx = (float)p->effects_volume / 100.0f;
-    kilix_game_audio_set_bus(&s->audio, KILIX_GAME_AUDIO_BUS_MASTER, p->muted ? 0.0f : (float)p->master_volume / 100.0f);
+    /* 0.8: about 2 dB of headroom so a break's pile-up of clicks stays clean */
+    kilix_game_audio_set_bus(&s->audio, KILIX_GAME_AUDIO_BUS_MASTER, p->muted ? 0.0f : 0.8f * (float)p->master_volume / 100.0f);
     kilix_game_audio_set_bus(&s->audio, KILIX_GAME_AUDIO_BUS_SFX, fx);
     kilix_game_audio_set_bus(&s->audio, KILIX_GAME_AUDIO_BUS_UI, fx);
     kilix_game_audio_set_bus(&s->audio, KILIX_GAME_AUDIO_BUS_AMBIENCE, fx * 0.45f);
@@ -382,6 +391,7 @@ static void start_play(kb_session *s, kb_game_type type, bool cpu_opponent, kb_a
         kb_pool_init(&p->state, type);
         kb_pool_rack(&p->world, type, p->seed);
         p->state.player = breaker;
+        cue(s, KB_AUDIO_CUE_RACK, attract ? 450 : 800);
     }
     s->flash_count = 0;
     s->cam.yaw_offset = 0;
@@ -449,6 +459,7 @@ static void begin_turn(kb_session *s)
     free_ai(p);
     p->phase_t = 0;
     p->fast = false;
+    p->hurry = false;
     p->call_manual = false;
     p->called_pocket = -1;
     if (p->state.phase == KB_POOL_GAME_OVER) {
@@ -470,7 +481,7 @@ static void begin_turn(kb_session *s)
         kb_ai_level level = p->attract ? KB_AI_PRO : p->level;
         kb_ai_begin(p->ai, &p->state, &p->world, level, rng_next(&s->rng));
         p->phase = KB_TURN_THINK;
-        p->think_min = 0.5 + rng_unit(&s->rng) * 0.6;
+        p->think_min = 0.35 + rng_unit(&s->rng) * 0.45;
         return;
     }
     p->tip_x = p->tip_y = 0;
@@ -616,6 +627,7 @@ static void resolve_challenge(kb_session *s, const kb_pool_result *r)
         banner(s, "Challenge complete!", p->challenge_stars == 3 ? "Three stars." : "Try for fewer shots.",
                kb_rgb(240, 200, 90), 2.5);
         cue(s, KB_AUDIO_CUE_WIN, 1000);
+        cue(s, KB_AUDIO_CUE_APPLAUSE, p->challenge_stars == 3 ? 900 : 650);
         return;
     }
     if (!failed && p->challenge_shots >= c->limit) {
@@ -700,6 +712,7 @@ static void resolve_shot(kb_session *s)
         banner(s, title, sub, r.winner == 0 || !p->cpu[1] ? kb_rgb(240, 200, 90) : kb_rgb(230, 110, 90), 3.0);
         bool lost_to_cpu = !p->attract && p->cpu[1] && r.winner == 1;
         cue(s, lost_to_cpu ? KB_AUDIO_CUE_LOSS : KB_AUDIO_CUE_WIN, 1000);
+        if (!lost_to_cpu && !p->attract) cue(s, KB_AUDIO_CUE_APPLAUSE, 900);
         if (r.event == KB_POOL_EVENT_RACK_CLEARED) {
             ++s->stats.practice_racks;
             if (s->stats.practice_best == 0 || p->shots[0] < s->stats.practice_best) s->stats.practice_best = p->shots[0];
@@ -727,6 +740,7 @@ static void resolve_shot(kb_session *s)
     } else if (p->great_shot && scored) {
         banner(s, down >= 3 ? "Superb!" : "Great shot!", p->attract ? "" : "Press R for an instant replay.",
                kb_rgb(240, 200, 90), 2.2);
+        if (!p->attract) cue(s, KB_AUDIO_CUE_APPLAUSE, down >= 3 ? 750 : 550);
     } else if (was_break && scored) {
         banner(s, "Nice break", "", kb_rgb(240, 220, 170), 1.4);
     } else if (!r.continue_turn && p->state.players > 1) {
@@ -785,7 +799,7 @@ static void update_cpu(kb_session *s, double dt)
     switch (p->phase) {
     case KB_TURN_THINK:
         p->phase_t += dt;
-        if (p->ai && kb_ai_step(p->ai, 4) && p->phase_t >= p->think_min) {
+        if (p->ai && kb_ai_step(p->ai, p->hurry ? 16 : 4) && (p->hurry || p->phase_t >= p->think_min)) {
             p->ai_shot = kb_ai_result(p->ai);
             free_ai(p);
             p->from_aim = p->aim;
@@ -804,7 +818,7 @@ static void update_cpu(kb_session *s, double dt)
         }
         break;
     case KB_TURN_CPU_PLACE: {
-        p->phase_t += dt;
+        p->phase_t += dt * (p->hurry ? 3.0 : 1.0);
         double t = clampd(p->phase_t / 0.6, 0, 1), e = t * t * (3 - 2 * t);
         double x = p->from_place[0] + (p->ai_shot.cue_x - p->from_place[0]) * e;
         double y = p->from_place[1] + (p->ai_shot.cue_y - p->from_place[1]) * e;
@@ -817,14 +831,14 @@ static void update_cpu(kb_session *s, double dt)
         break;
     }
     case KB_TURN_CPU_AIM: {
-        p->phase_t += dt;
-        double t = clampd(p->phase_t / 0.9, 0, 1), e = t * t * (3 - 2 * t);
+        p->phase_t += dt * (p->hurry ? 3.0 : 1.0);
+        double t = clampd(p->phase_t / 0.7, 0, 1), e = t * t * (3 - 2 * t);
         double delta = wrap_angle(p->ai_shot.angle - p->from_aim);
         p->aim = p->from_aim + delta * e;
         p->power = p->from_power + (p->ai_shot.power - p->from_power) * e;
         p->tip_x = p->ai_shot.tip_x * e;
         p->tip_y = p->ai_shot.tip_y * e;
-        if (t >= 1 && p->phase_t > 1.2) {
+        if (t >= 1 && p->phase_t > 0.95) {
             kb_strike_params sp = {p->ai_shot.angle, p->ai_shot.power, p->ai_shot.tip_x, p->ai_shot.tip_y,
                                    p->ai_shot.elevation, false};
             start_stroke(s, sp);
@@ -858,12 +872,17 @@ static void update_play(kb_session *s, double dt)
     case KB_TURN_CPU_AIM: update_cpu(s, dt); break;
     case KB_TURN_STROKE:
         p->phase_t += dt;
-        if (p->phase_t >= 0.55) fire(s);
+        if (p->phase_t >= STROKE_SECONDS) fire(s);
         break;
     case KB_TURN_MOVING: {
         p->phase_t += dt;
-        p->accum += dt * (p->fast ? 4.0 : 1.0);
-        unsigned steps = 0, max = p->fast ? 160u : 48u;
+        p->accum += dt * (p->fast ? 5.0 : 1.0);
+        unsigned steps = 0, max = p->fast ? 200u : 48u;
+        if (p->skip) {
+            /* run the shot out now: up to 20 s of play in this update */
+            p->accum = STEP * KB_PHYSICS_HZ * 20.0;
+            max = KB_PHYSICS_HZ * 20u;
+        }
         while (p->accum >= STEP && steps++ < max) {
             p->accum -= STEP;
             step_world(s, &p->world, true);
@@ -873,12 +892,15 @@ static void update_play(kb_session *s, double dt)
             }
         }
         if (p->accum > 0.25) p->accum = 0.25;
-        if (kb_physics_all_sleeping(&p->world) || p->phase_t > 45.0) resolve_shot(s);
+        if (kb_physics_all_sleeping(&p->world) || p->phase_t > 45.0) {
+            p->skip = false;
+            resolve_shot(s);
+        }
         break;
     }
     case KB_TURN_SETTLE:
         p->phase_t += dt;
-        if (p->phase_t >= (p->state.phase == KB_POOL_GAME_OVER ? 1.6 : 0.55)) end_settle(s);
+        if (p->phase_t >= (p->state.phase == KB_POOL_GAME_OVER ? 1.6 : SETTLE_SECONDS)) end_settle(s);
         break;
     default: break;
     }
@@ -1331,6 +1353,93 @@ static void menu_key(kb_session *s, uint32_t key)
     }
 }
 
+/* Sets the shot power, ticking softly at every tenth so it can be felt. */
+static void set_power(kb_session *s, double power)
+{
+    s->play.power = clampd(power, 0.03, 1.0);
+    int step = (int)floor(s->play.power * 10.0 + 1e-9);
+    if (step != s->power_step) {
+        s->power_step = step;
+        cue(s, KB_AUDIO_CUE_POWER_TICK, (uint16_t)(450 + 50 * (step > 10 ? 10 : step)));
+    }
+}
+
+static int held_class(uint32_t key)
+{
+    switch (key) {
+    case KB_KEY_LEFT: case 'a': return KB_HELD_LEFT;
+    case KB_KEY_RIGHT: case 'd': return KB_HELD_RIGHT;
+    case KB_KEY_UP: return KB_HELD_UP;
+    case KB_KEY_DOWN: return KB_HELD_DOWN;
+    default: return -1;
+    }
+}
+
+static void release_held(kb_session *s)
+{
+    for (int i = 0; i < KB_HELD_COUNT; ++i) s->held[i].down = false;
+}
+
+/* Smooth motion for held keys: aim in rad/s, power in units/s, cue-ball
+ * placement in m/s, each easing up from a slow start. */
+static void update_held(kb_session *s, double dt)
+{
+    kb_play *p = &s->play;
+    bool any = false;
+    for (int i = 0; i < KB_HELD_COUNT; ++i) {
+        if (s->held[i].down && s->time - s->held[i].last > HOLD_LOST) s->held[i].down = false;
+        any |= s->held[i].down;
+    }
+    if (!any || !s->releases_seen) return;
+    if (kb_ses_top(s) != KB_SCREEN_GAME || !p->active || p->replaying ||
+        (p->phase != KB_TURN_AIM && p->phase != KB_TURN_PLACE)) {
+        release_held(s);
+        return;
+    }
+    for (int i = 0; i < KB_HELD_COUNT; ++i) {
+        if (!s->held[i].down) continue;
+        double t = s->time - s->held[i].since - HOLD_DELAY;
+        if (t <= 0) continue;
+        double ramp = fmin(1.0, t / HOLD_RAMP), e = ramp * ramp;
+        bool fine = s->held[i].fine;
+        if (p->phase == KB_TURN_PLACE) {
+            double speed = (fine ? 0.05 : 0.18 + 0.9 * e) * dt;
+            double fx = s->cam.target[0] - s->cam.eye[0], fy = s->cam.target[1] - s->cam.eye[1];
+            if (s->cam.overhead) {
+                fx = s->cam.up[0];
+                fy = s->cam.up[1];
+            }
+            double fl = sqrt(fx * fx + fy * fy);
+            if (fl < 1e-6) {
+                fx = 0;
+                fy = 1;
+            } else {
+                fx /= fl;
+                fy /= fl;
+            }
+            double dx = 0, dy = 0;
+            if (i == KB_HELD_UP) { dx = fx; dy = fy; }
+            else if (i == KB_HELD_DOWN) { dx = -fx; dy = -fy; }
+            else if (i == KB_HELD_LEFT) { dx = -fy; dy = fx; }
+            else { dx = fy; dy = -fx; }
+            double x = p->place_x + dx * speed, y = p->place_y + dy * speed;
+            if (kb_pool_cue_placement_valid(&p->world, p->place_kitchen, x, y)) {
+                p->place_x = x;
+                p->place_y = y;
+                kb_physics_ball_set(&p->world, 0, (kb_vec3){x, y, 0});
+            }
+            continue;
+        }
+        if (i == KB_HELD_LEFT || i == KB_HELD_RIGHT) {
+            double rate = fine ? 0.035 : 0.10 + 1.5 * e;
+            p->aim = wrap_angle(p->aim + (i == KB_HELD_LEFT ? rate : -rate) * dt);
+        } else {
+            double rate = 0.22 + 0.9 * e;
+            set_power(s, p->power + (i == KB_HELD_UP ? rate : -rate) * dt);
+        }
+    }
+}
+
 static double hold_step(kb_play *p, uint32_t key, bool repeat, double now)
 {
     if (!repeat || p->hold_key != key || now - p->hold_last > 0.25) p->hold_t = 0;
@@ -1424,7 +1533,16 @@ static void game_key(kb_session *s, const kb_input *in)
         return;
     }
     if (p->phase == KB_TURN_MOVING) {
-        if (key == KB_KEY_SPACE || key == KB_KEY_ENTER) p->fast = true;
+        /* first press fast-forwards, a second one skips to where the balls stop */
+        if ((key == KB_KEY_SPACE || key == KB_KEY_ENTER) && !in->repeat) {
+            if (p->fast) p->skip = true;
+            p->fast = true;
+        }
+        return;
+    }
+    if ((p->phase == KB_TURN_THINK || p->phase == KB_TURN_CPU_PLACE || p->phase == KB_TURN_CPU_AIM) &&
+        (key == KB_KEY_SPACE || key == KB_KEY_ENTER)) {
+        p->hurry = true;
         return;
     }
     if (p->type == KB_GAME_PRACTICE && p->challenge < 0) {
@@ -1453,8 +1571,20 @@ static void game_key(kb_session *s, const kb_input *in)
         reset_challenge_attempt(s);
         return;
     }
+    int hc = held_class(key);
+    bool smooth = s->releases_seen && hc >= 0 && (p->phase == KB_TURN_PLACE || p->phase == KB_TURN_AIM);
+    if (smooth) {
+        /* the hold is driven from update_held(); repeats only keep it alive */
+        if (!in->repeat || !s->held[hc].down) {
+            s->held[hc].down = true;
+            s->held[hc].fine = fine;
+            s->held[hc].since = now;
+        }
+        s->held[hc].last = now;
+        if (in->repeat) return;
+    }
     if (p->phase == KB_TURN_PLACE) {
-        double step = 0.006 * hold_step(p, key, in->repeat, now) * (fine ? 0.25 : 1.0);
+        double step = 0.006 * (smooth ? 1.0 : hold_step(p, key, in->repeat, now)) * (fine ? 0.25 : 1.0);
         double x = p->place_x, y = p->place_y;
         /* Arrow keys move the ball relative to the screen. */
         double fx = s->cam.target[0] - s->cam.eye[0], fy = s->cam.target[1] - s->cam.eye[1];
@@ -1493,7 +1623,7 @@ static void game_key(kb_session *s, const kb_input *in)
     case KB_KEY_RIGHT:
     case 'd': {
         double base = fine ? 0.0006 : 0.0045;
-        double step = base * hold_step(p, key, in->repeat, now);
+        double step = base * (smooth ? 1.0 : hold_step(p, key, in->repeat, now));
         p->aim = wrap_angle(p->aim + ((key == KB_KEY_LEFT || key == 'a') ? step : -step));
         break;
     }
@@ -1502,8 +1632,8 @@ static void game_key(kb_session *s, const kb_input *in)
         p->aim = wrap_angle(p->aim + 0.0006);
         break;
     }
-    case KB_KEY_UP: p->power = clampd(p->power + 0.025 * hold_step(p, key, in->repeat, now) * 0.5, 0.03, 1.0); break;
-    case KB_KEY_DOWN: p->power = clampd(p->power - 0.025 * hold_step(p, key, in->repeat, now) * 0.5, 0.03, 1.0); break;
+    case KB_KEY_UP: set_power(s, p->power + 0.0125 * (smooth ? 1.0 : hold_step(p, key, in->repeat, now))); break;
+    case KB_KEY_DOWN: set_power(s, p->power - 0.0125 * (smooth ? 1.0 : hold_step(p, key, in->repeat, now))); break;
     case 'i': p->tip_y = clampd(p->tip_y + 0.15, -0.9, 0.9); break;
     case 'k': p->tip_y = clampd(p->tip_y - 0.15, -0.9, 0.9); break;
     case 'j': p->tip_x = clampd(p->tip_x - 0.15, -0.9, 0.9); break;
@@ -1538,8 +1668,8 @@ static void pointer_power(kb_session *s)
     for (int i = 0; i < s->hit_count; ++i)
         if (s->hits[i].id == KB_HIT_POWER) {
             const kb_hit_region *h = &s->hits[i];
-            if (h->w >= h->h) s->play.power = clampd((s->px - h->x) / h->w, 0.03, 1.0);
-            else s->play.power = clampd(1.0 - (s->py - h->y) / h->h, 0.03, 1.0);
+            if (h->w >= h->h) set_power(s, (s->px - h->x) / h->w);
+            else set_power(s, 1.0 - (s->py - h->y) / h->h);
         }
 }
 
@@ -1643,6 +1773,7 @@ void kb_session_input(kb_session *s, const kb_input *in)
     switch (in->kind) {
     case KB_INPUT_FOCUS:
         if (!in->focused) {
+            release_held(s);
             s->left_down = s->right_down = false;
             if (top == KB_SCREEN_GAME && s->play.active && !s->play.attract && s->play.phase != KB_TURN_MOVING)
                 push(s, KB_SCREEN_PAUSE);
@@ -1685,7 +1816,12 @@ void kb_session_input(kb_session *s, const kb_input *in)
         return;
     case KB_INPUT_KEY: break;
     }
-    if (!in->pressed) return;
+    if (!in->pressed) {
+        int hc = held_class(in->key);
+        s->releases_seen = true;
+        if (hc >= 0) s->held[hc].down = false;
+        return;
+    }
     if (top == KB_SCREEN_ATTRACT) {
         leave_to_title(s);
         return;
@@ -1754,9 +1890,28 @@ static void tick_banners(kb_session *s, double dt)
     s->flash_count = keep;
 }
 
+/* Rolling on the cloth, from whichever world is on screen; eased so the
+ * loop never clicks when it starts or stops. */
+static void update_roll(kb_session *s, double dt)
+{
+    const kb_play *p = &s->play;
+    kb_session_screen_id top = kb_ses_top(s);
+    double want = 0;
+    bool shown = p->active && (top == KB_SCREEN_GAME || top == KB_SCREEN_ATTRACT || top == KB_SCREEN_GAME_OVER);
+    if (shown && p->replaying) want = kb_audio_runtime_roll_level(&p->replay_world);
+    else if (shown && p->phase == KB_TURN_MOVING && !p->skip) want = kb_audio_runtime_roll_level(&p->world);
+    if (p->attract) want *= 0.6;
+    double k = dt / (dt + (want > s->roll_level ? 0.03 : 0.12));
+    s->roll_level += (want - s->roll_level) * k;
+    if (s->roll_level < 1e-3) s->roll_level = 0;
+    if (s->roll_voice >= 0 || s->roll_level > 0)
+        (void)kb_audio_runtime_roll(&s->audio, s->audio_ready, &s->roll_voice, s->roll_level);
+}
+
 static void update_audio(kb_session *s, double dt)
 {
     if (s->audio_ready) kilix_game_audio_update(&s->audio, (float)dt);
+    update_roll(s, dt);
     kb_audio_runtime_flush(&s->audio, s->audio_ready, &s->aframe);
     kb_audio_runtime_diagnostics next = kb_audio_runtime_get_diagnostics();
     if (s->audio_ready && !s->adiag_reported &&
@@ -1784,6 +1939,7 @@ bool kb_session_update(kb_session *s, double dt)
     }
     bool paused = top == KB_SCREEN_PAUSE || top == KB_SCREEN_SETTINGS || top == KB_SCREEN_HELP;
     bool replay_only = top == KB_SCREEN_GAME_OVER;
+    update_held(s, dt);
     if (s->play.active && !paused && (!replay_only || s->play.replaying)) update_play(s, dt);
     update_camera(s, dt);
     tick_banners(s, dt);
@@ -1955,7 +2111,7 @@ static void init_audio(kb_session *s)
     kilix_game_audio_options ao;
     char err[128] = {0}, root[4096] = {0};
     kilix_game_audio_options_init(&ao);
-    ao.mixer.output_channels = 2u;
+    ao.mixer = kb_audio_runtime_mixer_options();
     ao.cue_count = KB_AUDIO_CUE_COUNT;
     if (kb_data_root(root, sizeof root)) ao.data.local_root = root;
     ao.data.environment_variable = "KILIX_BILLIARDS_DATA_DIR";
@@ -1965,7 +2121,20 @@ static void init_audio(kb_session *s)
     ao.scene_count = kb_audio_runtime_scene_count;
     ao.require_mixer = false;
     s->audio_ready = kilix_game_audio_init(&s->audio, &ao, err, sizeof err);
-    if (!s->audio_ready) (void)kb_notice_post(&s->notice, KB_NOTICE_AUDIO_UNAVAILABLE, 8000, false);
+    if (s->audio_ready && !kilix_game_audio_is_running(&s->audio)) {
+        /* no sound sink: play silently instead of failing every cue */
+        kilix_game_audio_shutdown(&s->audio);
+        s->audio_ready = false;
+    }
+    if (!s->audio_ready) {
+        (void)kb_notice_post(&s->notice, KB_NOTICE_AUDIO_UNAVAILABLE, 8000, false);
+        return;
+    }
+    if (!kb_audio_runtime_bank_complete(&s->audio)) {
+        /* some cue files are missing or unreadable: say so once, up front */
+        (void)kb_notice_post(&s->notice, KB_NOTICE_AUDIO_DEGRADED, 8000, false);
+        s->adiag_reported = true;
+    }
     apply_audio(s);
     s->adiag = kb_audio_runtime_get_diagnostics();
     kb_audio_runtime_start_beds(&s->audio, s->audio_ready);
@@ -1986,6 +2155,8 @@ kb_session *kb_session_create(const kb_session_options *opt)
     kb_prefs_default(&s->prefs);
     kb_stats_default(&s->stats);
     kb_audio_frame_reset(&s->aframe);
+    s->roll_voice = -1;
+    s->power_step = -1;
     if (s->opt.initial_notice != KB_NOTICE_NONE) (void)kb_notice_post(&s->notice, s->opt.initial_notice, 8000, false);
     if (s->opt.persist) {
         bool missing = false;

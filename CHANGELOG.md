@@ -70,6 +70,36 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
 - Built on Kilix Game SDK v0.7.0 (d86342a), which includes the terminal
   session that restores keyboard and mouse modes cleanly on quit.
 
+- All sound redone, still original procedural synthesis: cue strikes follow
+  the shot's power, ball clicks and cushion thuds follow the impact on a
+  logarithmic loudness curve with slight pitch variation, pockets play the
+  ball running down the return, and there are new sounds for balls rolling on
+  the cloth, racking, applause on wins and great shots, and power-meter ticks.
+  The room tone and the title and match music are now 8 to 24 second
+  seamless loops instead of one-second phrases. A frame keeps the three
+  strongest impacts of each kind instead of one.
+- Play is more responsive. In Kilix and other terminals that report key
+  releases (and the native window), held aim, power and cue-ball keys move
+  smoothly and stop on release; a tap is still one fine step. Space while the
+  balls roll fast-forwards, and a second press skips to where they stop; Space
+  during the computer's turn hurries it. The cue wind-up and the pause after a
+  shot are shorter. The terminal renderer starts at a modest resolution, drops
+  it at once when a frame runs far over budget, and simulates up to 0.15 s per
+  frame so slow frames no longer put the balls into slow motion.
+
+### Fixed
+
+- No sound reached the speakers. The cue files were 48 kHz but the SDK cue
+  bank loads 44.1 kHz WAVs only, so every cue was skipped at load (silently,
+  as optional cues) and the sink played silence. The same failures raised
+  "AUDIO DEGRADED". The bank is now 44.1 kHz; `--asset-check` and
+  `tests/test_audio_assets.c` load it through the SDK and check that playing a
+  cue produces sound.
+- "AUDIO DEGRADED" now appears only when a cue or loop fails to play, or once
+  at start when cue files are missing; merging more sounds than a frame holds
+  no longer counts. With no sound sink the game says "AUDIO UNAVAILABLE" once
+  and plays silently.
+
 ### Compatibility
 
 - `--match`, `--practice`, `--renderer=` / `--backend` and

@@ -39,7 +39,10 @@ bool kb_notice_post(kb_notice *notice,kb_notice_code code,
 void kb_notice_tick(kb_notice *notice,uint32_t elapsed_ms);
 void kb_notice_dismiss(kb_notice *notice);
 bool kb_notice_valid(const kb_notice *notice);
-/* Returns true when diagnostics changed in a way that should be shown once. */
+/* Returns true when diagnostics changed in a way that should be shown once:
+ * a cue or loop that failed to play.  Frame overflow (more distinct sounds in
+ * one frame than the frame holds; the quietest are dropped) is not a fault
+ * the player can act on and does not count. */
 bool kb_notice_audio_diagnostics_changed(uint64_t overflow_before,
                                          uint64_t playback_before,
                                          uint64_t loop_before,
