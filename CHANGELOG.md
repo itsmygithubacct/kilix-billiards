@@ -104,6 +104,7 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
 
 ### Fixed
 
+- saves work when ~/.local/share is a symlink.
 - No sound reached the speakers. The cue files were 48 kHz but the SDK cue
   bank loads 44.1 kHz WAVs only, so every cue was skipped at load (silently,
   as optional cues) and the sink played silence. The same failures raised

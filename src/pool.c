@@ -185,7 +185,7 @@ uint16_t kb_pool_legal_targets(const kb_pool_state *s, const kb_physics_world *w
     switch (s->type) {
     case KB_GAME_NINE_BALL: {
         uint8_t low = lowest_ball(table);
-        return low == KB_POOL_NO_BALL ? 0 : BIT(low);
+        return (uint16_t)(low == KB_POOL_NO_BALL ? 0 : BIT(low));
     }
     case KB_GAME_PRACTICE:
         return table;
