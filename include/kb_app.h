@@ -6,7 +6,7 @@
 
 #include "kb_gpu.h"
 
-#define KB_VERSION "0.3.0"
+#define KB_VERSION "0.3.1"
 
 typedef enum kb_run_mode {
     KB_RUN_INTERACTIVE = 0,

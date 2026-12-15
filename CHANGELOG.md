@@ -3,6 +3,15 @@
 All notable changes to Kilix Billiards. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.1 - 2026-12-15
+
+### Fixed
+
+- In the terminal, Ctrl+C saves the session and quits even when the terminal
+  sends a raw control byte or reports C through the base keyboard layout.
+- Resizing a terminal during an inline graphics update keeps the frame at
+  the correct position.
+
 ## 0.3.0 - 2026-12-14
 
 A full overhaul from a hot-seat 8-ball prototype into a complete game.
