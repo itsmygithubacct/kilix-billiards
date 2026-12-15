@@ -14,6 +14,13 @@ mandir ?= $(datarootdir)/man
 gamesdatadir ?= $(datadir)/kilix-billiards
 docdir ?= $(datarootdir)/doc/kilix-billiards
 DESTDIR ?=
+BUILD_DIR = build
+BIN_DIR = bin
+# Keep compiler, instrumentation and renderer outputs inside the selected lane.
+# The SDK fragments resolve the archive names as soon as they are included.
+KILIX_GAME_KIT_BUILD_DIR ?= $(abspath $(BUILD_DIR)/sdk/kit)
+KILIX_ASSETS_BUILD_DIR ?= $(abspath $(BUILD_DIR)/sdk/assets)
+KILIX_RENDER_3D_BUILD_DIR ?= $(abspath $(BUILD_DIR)/sdk/render-3d)
 include $(KILIX_GAME_SDK_DIR)/mk/kilix-game-sdk.mk
 include $(KILIX_GAME_KIT_DIR)/mk/game-kit.mk
 include $(KILIX_ASSETS_DIR)/mk/kilix-assets.mk
@@ -29,8 +36,6 @@ WARNINGS = -Wall -Wextra -Wpedantic -Wconversion -Wshadow -Wformat=2
 # compiler and CPU (GCC already implies this with -std=c11; Clang does not).
 override CFLAGS += -std=c11 -ffp-contract=off $(WARNINGS) -MMD -MP
 
-BUILD_DIR = build
-BIN_DIR = bin
 BIN = $(BIN_DIR)/kilix-billiards
 GPU_ALL_SRC = src/gpu_stub.c src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gfx_gl.c
 SRC_BASE = $(filter-out $(GPU_ALL_SRC),$(wildcard src/*.c src/physics/*.c))
@@ -52,7 +57,7 @@ GPU_PROTOCOL_XML = $(shell pkg-config --variable=pkgdatadir wayland-protocols 2>
 GPU_PROTOCOL_HEADER = $(GPU_GENERATED_DIR)/xdg-shell-client-protocol.h
 GPU_PROTOCOL_SOURCE = $(GPU_GENERATED_DIR)/xdg-shell-protocol.c
 GPU_PROTOCOL_OBJ = $(GPU_GENERATED_DIR)/xdg-shell-protocol.o
-KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_DIR)/build/libkilix-render-3d-gl.a
+KILIX_RENDER_3D_GL_LIB = $(KILIX_RENDER_3D_BUILD_DIR)/libkilix-render-3d-gl.a
 ifeq ($(GPU_ENABLED),1)
 SRC = $(SRC_BASE) src/gpu_platform_wayland.c src/gpu_run_wayland.c src/gfx_gl.c
 GPU_EXTRA_OBJ = $(GPU_PROTOCOL_OBJ)
@@ -126,6 +131,16 @@ $(BIN): $(OBJ) $(GPU_EXTRA_OBJ) $(KILIX_GAME_KIT_LIB) $(KILIX_ASSETS_LIB) $(KILI
 	@mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(GPU_EXTRA_OBJ) $(GPU_EXTRA_LIB) $(KILIX_RENDER_3D_LIB) $(KILIX_ASSETS_LIB) $(KILIX_GAME_KIT_LIB) $(LDLIBS)
 
+# Make does not track the change in -DKB_HAVE_GPU when a caller reuses
+# the same output directory for both backends (including test-clang).
+GPU_MODE_STAMP = $(BUILD_DIR)/.gpu-$(GPU_ENABLED)
+$(GPU_MODE_STAMP):
+	@mkdir -p "$(@D)"
+	@$(RM) "$(BUILD_DIR)/.gpu-0" "$(BUILD_DIR)/.gpu-1"
+	@touch "$@"
+
+$(OBJ): $(GPU_MODE_STAMP)
+
 $(BUILD_DIR)/%.o: %.c
 	@mkdir -p $(@D)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
@@ -148,8 +163,9 @@ $(GPU_PROTOCOL_OBJ): $(GPU_PROTOCOL_SOURCE) $(GPU_PROTOCOL_HEADER)
 
 $(BUILD_DIR)/src/gpu_platform_wayland.o $(BUILD_DIR)/src/gpu_run_wayland.o: $(GPU_PROTOCOL_HEADER)
 
-$(KILIX_RENDER_3D_GL_LIB):
-	$(MAKE) -C $(KILIX_RENDER_3D_DIR) opengl
+$(KILIX_RENDER_3D_GL_LIB): $(KILIX_RENDER_3D_DIR)/Makefile \
+	$(KILIX_RENDER_3D_DIR)/src/renderer_gl.c $(wildcard $(KILIX_RENDER_3D_DIR)/include/*.h)
+	$(MAKE) -C $(KILIX_RENDER_3D_DIR) BUILD_DIR="$(abspath $(KILIX_RENDER_3D_BUILD_DIR))" opengl
 
 $(AUDIO_GENERATOR): tools/generate_audio.c src/audio.c include/kb_audio.h
 	@mkdir -p $(@D)
@@ -284,6 +300,19 @@ analyze:
 	$(MAKE) BUILD_DIR="$(ANALYZE_BUILD_DIR)" BIN_DIR="$(ANALYZE_BIN_DIR)" \
 		CFLAGS='-O2 -g -std=c11 $(WARNINGS) -Werror -ffp-contract=off' test
 
+# A user-supplied game output directory must never leak into the GL submake.
+test-gpu-build-dir:
+	@set -eu; stage=$$(mktemp -d); trap 'tools/safe-rm-tree.sh "$$stage"' EXIT; \
+	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$$stage/game" BIN_DIR="$$stage/bin" \
+		KILIX_RENDER_3D_BUILD_DIR="$$stage/renderer" all; \
+	test -s "$$stage/renderer/libkilix-render-3d-gl.a"; \
+	test ! -f "$$stage/game/libkilix-render-3d-gl.a"; \
+	for mode in 0 1; do \
+		$(MAKE) ENABLE_GPU=$$mode BUILD_DIR="$$stage/game" BIN_DIR="$$stage/bin" \
+			KILIX_RENDER_3D_BUILD_DIR="$$stage/renderer" all; \
+		"$$stage/bin/kilix-billiards" --version; \
+	done
+
 test-build-lane-isolation: all
 	@set -eu; normal_hash=$$(sha256sum "$(BIN)" | awk '{print $$1}'); \
 	$(MAKE) sanitize >/dev/null; \
@@ -349,7 +378,6 @@ package-portable:
 		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-portable.tar.gz)" _package
 
 package-gpu:
-	$(MAKE) -C $(KILIX_RENDER_3D_DIR) opengl
 	$(MAKE) ENABLE_GPU=1 PACKAGE_FLAVOR=gpu \
 		BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu" BIN_DIR="$(RELEASE_BIN_ROOT)/gpu" \
 		PACKAGE_ARCHIVE="$(abspath build/kilix-billiards-$(PACKAGE_VERSION)-gpu.tar.gz)" _package
@@ -367,7 +395,7 @@ release-check-portable:
 		BIN_DIR="$(RELEASE_BIN_ROOT)/portable-install" test-install
 	$(MAKE) package-portable
 
-release-check-gpu:
+release-check-gpu: test-gpu-build-dir
 	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-check" \
 		BIN_DIR="$(RELEASE_BIN_ROOT)/gpu-check" test
 	$(MAKE) ENABLE_GPU=1 BUILD_DIR="$(RELEASE_BUILD_ROOT)/gpu-sanitize" \
@@ -390,7 +418,7 @@ clean:
 
 .PHONY: all test test-fast test-physics test-rules test-replay test-property test-fuzz test-render test-platform \
 	test-assets test-clang sanitize generate-audio check-audio install uninstall test-install \
-	test-uninstall-safety test-package-lifecycle test-build-lane-isolation analyze benchmark \
+	test-uninstall-safety test-package-lifecycle test-build-lane-isolation test-gpu-build-dir analyze benchmark \
 	_package package package-portable package-gpu package-all release-check \
 	release-check-portable release-check-gpu clean
 -include $(DEP)

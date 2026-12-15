@@ -243,10 +243,9 @@ static void play(kb_game_type type, kb_ai_level a, kb_ai_level b, uint64_t seed,
         kb_pool_result r;
         kb_pool_shot rec;
         uint8_t called = shot.pocket >= 0 ? (uint8_t)shot.pocket : KB_POOL_NO_POCKET;
-        if (!kb_ai_simulate(&w, &s, &shot, called, &r, &rec)) {
-            CHECK(!"simulation failed");
-            return;
-        }
+        bool simulated = kb_ai_simulate(&w, &s, &shot, called, &r, &rec);
+        CHECK(simulated);
+        if (!simulated) return;
         ++st->shots;
         if (r.foul) ++st->fouls;
         for (int i = 1; i < 16; ++i)

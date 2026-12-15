@@ -44,6 +44,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config zlib1g-dev \
             libwayland-dev wayland-protocols libxkbcommon-dev libegl-dev libgl-dev \
             libegl-mesa0 libgl1-mesa-dri
+      - name: Check isolated GPU library output
+        run: make -j"$(nproc)" test-gpu-build-dir
       - name: Build
         run: make -j"$(nproc)" ENABLE_GPU=1
       - name: Test

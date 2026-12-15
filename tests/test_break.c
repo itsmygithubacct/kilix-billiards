@@ -72,10 +72,9 @@ static void run_breaks(const kb_physics_profile *profile, unsigned seeds, break_
         uint32_t rails = 0, pots = 0;
         bool scratch = false;
         for (unsigned t = 0; t < MAX_TICKS && !kb_physics_all_sleeping(&w); ++t) {
-            if (!kb_physics_step(&w)) {
-                CHECK(!"physics step failed during a break");
-                break;
-            }
+            bool stepped = kb_physics_step(&w);
+            CHECK(stepped);
+            if (!stepped) break;
             for (uint32_t e = 0; e < w.event_count; ++e) {
                 const kb_physics_event *ev = &w.events[e];
                 if (ev->kind == KB_EVENT_CUSHION && ev->ball_a > 0) rails |= 1u << ev->ball_a;

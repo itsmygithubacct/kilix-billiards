@@ -3,7 +3,7 @@
 All notable changes to Kilix Billiards. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## 0.3.0 - unreleased
+## 0.3.0 - 2026-12-14
 
 A full overhaul from a hot-seat 8-ball prototype into a complete game.
 
@@ -83,7 +83,7 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
   also takes `--renderer=gl`. The reviewed `tests/scalar-goldens.sha256` was
   regenerated. The 0.2 renderer, HUD, controller, camera and pointer modules
   and their tests were removed.
-- Built on Kilix Game SDK v0.7.0 (d86342a), which includes the terminal
+- Built on Kilix Game SDK revision `a1b8452`, which includes the terminal
   session that restores keyboard and mouse modes cleanly on quit.
 - All sound redone, still original procedural synthesis: cue strikes follow
   the shot's power, ball clicks and cushion thuds follow the impact on a
@@ -104,7 +104,14 @@ A full overhaul from a hot-seat 8-ball prototype into a complete game.
 
 ### Fixed
 
-- saves work when ~/.local/share is a symlink.
+- Saved games now work when `~/.local/share` is a symbolic link.
+- Clean GPU release builds link the OpenGL archive from the selected SDK
+  output directory. Each build now keeps its own SDK objects, so switching
+  compilers or running sanitizers leaves the other builds intact.
+- Changing the GPU setting rebuilds objects in a reused output directory.
+- The first Wayland window fits the available display, including on scaled
+  or rotated displays. Normal exits leave Kitty in a clean state without
+  redundant resets.
 - No sound reached the speakers. The cue files were 48 kHz but the SDK cue
   bank loads 44.1 kHz WAVs only, so every cue was skipped at load (silently,
   as optional cues) and the sink played silence. The same failures raised
