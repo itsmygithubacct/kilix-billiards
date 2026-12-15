@@ -1937,6 +1937,7 @@ void kb_session_input(kb_session *s, const kb_input *in)
         if (hc >= 0) s->held[hc].down = false;
         return;
     }
+    if (in->repeat && (in->key == KB_KEY_ESCAPE || in->key == 'p')) return;
     if (top == KB_SCREEN_ATTRACT) {
         leave_to_title(s);
         return;

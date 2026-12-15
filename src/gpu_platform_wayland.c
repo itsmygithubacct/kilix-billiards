@@ -91,7 +91,27 @@ static void keyboard_keymap(void*data,struct wl_keyboard*k,uint32_t format,int32
 static void keyboard_enter(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*s,struct wl_array*keys){kb_gpu_window*w=d;(void)k;(void)serial;(void)s;(void)keys;focus_event(w,true);}
 static void keyboard_leave(void*d,struct wl_keyboard*k,uint32_t serial,struct wl_surface*s){kb_gpu_window*w=d;(void)k;(void)serial;(void)s;focus_event(w,false);}
 static void keyboard_key(void*data,struct wl_keyboard*k,uint32_t serial,uint32_t time,uint32_t key,uint32_t state)
-{kb_gpu_window*w=data;(void)k;(void)serial;(void)time;if(!w->xkb_state)return;xkb_keycode_t code=key+8u;xkb_keysym_t sym=xkb_state_key_get_one_sym(w->xkb_state,code);kb_gpu_key translated=translate(sym);if(translated!=KB_GPU_KEY_NONE){bool pressed=state==WL_KEYBOARD_KEY_STATE_PRESSED;push_event(w,(kb_gpu_event){.kind=KB_GPU_EVENT_KEY,.key=translated,.pressed=pressed,.repeat=false,.shift=xkb_state_mod_name_is_active(w->xkb_state,XKB_MOD_NAME_SHIFT,XKB_STATE_MODS_EFFECTIVE)>0});kb_gpu_repeat_key(&w->repeat,translated,pressed,w->xkb_keymap&&xkb_keymap_key_repeats(w->xkb_keymap,code),monotonic_ns());}}
+{
+    kb_gpu_window *w = data;
+    (void)k;
+    (void)serial;
+    (void)time;
+    if (!w->xkb_state) return;
+    xkb_keycode_t code = key + 8u;
+    kb_gpu_key translated = translate(xkb_state_key_get_one_sym(w->xkb_state, code));
+    bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
+    if (translated == KB_GPU_KEY_NONE) return;
+    /* Ctrl+C is not a camera turn. Still process releases of a held C. */
+    if (pressed && translated == KB_GPU_KEY_C &&
+        xkb_state_mod_name_is_active(w->xkb_state, XKB_MOD_NAME_CTRL, XKB_STATE_MODS_EFFECTIVE) > 0)
+        return;
+    push_event(w, (kb_gpu_event){
+        .kind = KB_GPU_EVENT_KEY, .key = translated, .pressed = pressed,
+        .shift = xkb_state_mod_name_is_active(w->xkb_state, XKB_MOD_NAME_SHIFT, XKB_STATE_MODS_EFFECTIVE) > 0
+    });
+    kb_gpu_repeat_key(&w->repeat, translated, pressed,
+                      w->xkb_keymap && xkb_keymap_key_repeats(w->xkb_keymap, code), monotonic_ns());
+}
 static void keyboard_modifiers(void*data,struct wl_keyboard*k,uint32_t serial,uint32_t depressed,uint32_t latched,uint32_t locked,uint32_t group)
 {kb_gpu_window*w=data;(void)k;(void)serial;if(w->xkb_state)xkb_state_update_mask(w->xkb_state,depressed,latched,locked,0,0,group);}
 static void keyboard_repeat(void*d,struct wl_keyboard*k,int32_t rate,int32_t delay){(void)k;kb_gpu_repeat_configure(&((kb_gpu_window*)d)->repeat,rate,delay);}

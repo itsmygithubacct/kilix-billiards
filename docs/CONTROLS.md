@@ -43,7 +43,7 @@ input. Any key returns to the menu.
 | Backspace | Undo the last shot (practice) |
 | Escape or `P` | Pause menu |
 | `H` or `F1` | Help |
-| Ctrl+C | Save and quit (terminal) |
+| Ctrl+C | Leave the game running. Choose Quit Game in the pause menu to save and exit. |
 
 ### Ball in hand
 

@@ -198,11 +198,7 @@ static void live_event(kilix_game_host *host, void *user, const kittyin_event *e
     in.pressed = true;
     in.repeat = key->action == KITTYKB_ACTION_REPEAT;
     in.shift = (key->modifiers & KITTYKB_MOD_SHIFT) != 0;
-    if (kittyts_is_interrupt(key)) {
-        kb_session_save(game->session);
-        kilix_game_host_request_stop(host);
-        return;
-    }
+    if (kittyts_is_interrupt(key)) return;
     in.key = kb_shell_key_from_terminal(key->key);
     if (in.key) feed(game, &in);
 }

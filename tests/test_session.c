@@ -221,6 +221,9 @@ static void test_menus(void)
     kb_session *s = make(NULL, KB_LAUNCH_TITLE);
     assert(kb_session_screen(s) == KB_SCREEN_TITLE);
     assert(overlay_pixels(s, &c) > 1000);
+    key(s, KB_KEY_ESCAPE);
+    assert(kb_session_screen(s) == KB_SCREEN_TITLE && !kb_session_quit_requested(s));
+
     /* Every top-level screen draws something and Escape returns. */
     const struct {
         int down;
@@ -302,9 +305,18 @@ static void test_match_vs_cpu(void)
     assert(ps->type == KB_GAME_EIGHT_BALL && ps->phase == KB_POOL_BREAK);
     assert(overlay_pixels(s, &c) > 1000);
 
-    /* Pause and resume. */
+    /* A held Escape must not resume play as soon as the menu appears. */
     key(s, KB_KEY_ESCAPE);
     assert(kb_session_screen(s) == KB_SCREEN_PAUSE);
+    {
+        kb_input held = {.kind = KB_INPUT_KEY, .key = KB_KEY_ESCAPE,
+                         .pressed = true, .repeat = true};
+        kb_session_input(s, &held);
+        assert(kb_session_screen(s) == KB_SCREEN_PAUSE && !kb_session_quit_requested(s));
+    }
+    key(s, KB_KEY_ESCAPE);
+    assert(kb_session_screen(s) == KB_SCREEN_GAME);
+    key(s, KB_KEY_ESCAPE);
     key(s, KB_KEY_ENTER);
     assert(kb_session_screen(s) == KB_SCREEN_GAME);
 

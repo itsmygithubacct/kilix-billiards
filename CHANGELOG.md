@@ -3,6 +3,15 @@
 All notable changes to Kilix Billiards. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.2 - 2026-12-15
+
+### Changed
+
+- Esc opens the pause menu. Holding Esc or P keeps the menu open until
+  you press again.
+- Ctrl+C leaves the game running and the camera in place. Use Quit Game
+  in the pause menu to save and leave.
+
 ## 0.3.1 - 2026-12-15
 
 ### Fixed
