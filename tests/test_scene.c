@@ -165,7 +165,7 @@ int main(int argc, char **argv)
         for (size_t i = 0; i < (size_t)W * H; ++i)
             for (unsigned k = 0; k < 3; ++k)
                 diff += fabs((double)((soft[i] >> (k * 8u)) & 255u) - (double)((gl[i] >> (k * 8u)) & 255u));
-        diff /= (double)W * H * 3.0;
+        diff /= (double)(W * H) * 3.0;
         printf("scene backend mean abs difference: %.2f\n", diff);
         if (diff > 8.0) {
             fprintf(stderr, "FAIL soft/GL images diverge\n");
