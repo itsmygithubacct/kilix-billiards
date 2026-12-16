@@ -3,6 +3,14 @@
 All notable changes to Kilix Billiards. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## 0.3.3 - 2026-12-16
+
+### Added
+
+- Linux x86-64 downloads include a new in-game mix with ElevenLabs sound effects.
+  Listen for the cue tip, the break, rail rebounds, rolling balls and the pocket return.
+- Source builds keep the original procedural sound and work offline.
+
 ## 0.3.2 - 2026-12-15
 
 ### Changed

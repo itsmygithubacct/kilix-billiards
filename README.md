@@ -43,6 +43,21 @@ the Kitty graphics protocol.
   are kept between sessions ([docs/SAVES.md](docs/SAVES.md)).
 - **Keyboard, mouse and gamepad** ([docs/CONTROLS.md](docs/CONTROLS.md)).
 
+## Download and play
+
+Choose a [Linux x86-64 release](https://github.com/itsmygithubacct/kilix-billiards/releases)
+for glibc 2.38 or newer. The terminal build runs in Kilix or another terminal
+with Kitty graphics. The Wayland build also supports a native GPU window.
+Extract the entire archive and run `./bin/kilix-billiards` inside the extracted
+directory. Use `pacat`, `pw-play`, `aplay` or `play` for sound.
+
+The executable mixes original game audio with effects made using ElevenLabs.
+Listen for the cue tip, the break, rail rebounds, rolling balls and the pocket return.
+Playback works offline without an account. The audio is for use in the game.
+The [sound effects terms](https://elevenlabs.io/creative-terms) apply to the
+generated material, which is excluded from the source tree's MIT license.
+The source downloads and local builds use the original procedural audio.
+
 ## Requirements
 
 - Linux (or another POSIX system for the terminal renderer).
@@ -182,6 +197,6 @@ and changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). All art and sound is original to this project;
+The source tree is MIT licensed. See [LICENSE](LICENSE). For the original art and sound,
 see [assets/graphics/PROVENANCE.md](assets/graphics/PROVENANCE.md) and
 [assets/audio/PROVENANCE.md](assets/audio/PROVENANCE.md).

@@ -1,4 +1,4 @@
-Kilix Billiards 0.3.2 portable artifact
+Kilix Billiards 0.3.3 portable artifact
 
 Runtime dependencies:
   - A POSIX-compatible operating system

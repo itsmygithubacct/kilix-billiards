@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define VERSION_TEXT "v0.3.2"
+#define VERSION_TEXT "v0.3.3"
 
 /* Palette (display space). */
 #define C_TEXT kb_rgb(238, 234, 224)
